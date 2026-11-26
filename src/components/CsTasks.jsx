@@ -499,6 +499,17 @@ export default function CsTasks({
               }
             } catch (e) {}
 
+            if (currentGps.latitude !== null && currentGps.longitude !== null) {
+              setGpsState({
+                latitude: currentGps.latitude,
+                longitude: currentGps.longitude,
+                accuracy: currentGps.accuracy,
+                capturedAt: new Date().toISOString(),
+                ready: true,
+                error: null,
+              });
+            }
+
             const payload = {
               room_id: scanningTask.room_id || scanningTask.room?.id,
               qr_code_token: scannedToken || cleanText,
@@ -620,8 +631,16 @@ export default function CsTasks({
       if (setScannedTaskData) {
         setScannedTaskData(null);
       }
+      refreshGeolocation();
     }
   }, [scannedTaskData]);
+
+  // Ambil lokasi GPS otomatis begitu lembar checklist dibuka (karena foto After kini opsional)
+  useEffect(() => {
+    if (activeTask && !gpsState.ready) {
+      refreshGeolocation();
+    }
+  }, [activeTask?.id]);
 
   const fetchMyTasks = async (showLoading = true) => {
     if (showLoading) setLoading(true);
@@ -1205,14 +1224,14 @@ export default function CsTasks({
     setSuccessMsg(null);
     setSubmitting(true);
 
-    // Foto After bersifat OPSIONAL (maksimal 1 foto)
-    if (!gpsState.ready) {
-      setError('GPS belum siap. Pastikan izin lokasi diberikan dan coba lagi.');
-      setSubmitting(false);
-      return;
-    }
-
     try {
+      // Foto After bersifat OPSIONAL (maksimal 1 foto)
+      // Jika GPS belum siap saat tombol ditekan, coba ambil lokasi GPS terlebih dahulu
+      let activeGps = gpsState;
+      if (!activeGps.ready) {
+        activeGps = await refreshGeolocation();
+      }
+
       // Pastikan foto (jika ada) terkompresi di bawah 1MB
       const compressedPhoto = fotoAfterFiles[0]
         ? await compressImage(fotoAfterFiles[0], 1600, 1000 * 1024)
@@ -1224,10 +1243,18 @@ export default function CsTasks({
         formData.append('catatan_cs', submissionNotes);
       }
 
-      formData.append('latitude', gpsState.latitude);
-      formData.append('longitude', gpsState.longitude);
-      formData.append('gps_accuracy', gpsState.accuracy);
-      formData.append('gps_captured_at', gpsState.capturedAt);
+      if (activeGps.latitude !== null && activeGps.latitude !== undefined) {
+        formData.append('latitude', activeGps.latitude);
+      }
+      if (activeGps.longitude !== null && activeGps.longitude !== undefined) {
+        formData.append('longitude', activeGps.longitude);
+      }
+      if (activeGps.accuracy !== null && activeGps.accuracy !== undefined) {
+        formData.append('gps_accuracy', activeGps.accuracy);
+      }
+      if (activeGps.capturedAt) {
+        formData.append('gps_captured_at', activeGps.capturedAt);
+      }
 
       checklistItems.forEach((item, index) => {
         const res = checklistResults[item.id] || {};
@@ -1807,9 +1834,14 @@ export default function CsTasks({
                   {isAllPhotosTaken ? <CheckCircle2 size={16} /> : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'currentColor', opacity: 0.4 }} />}
                   <span>Foto bukti (opsional): {photosTakenCount}/1</span>
                 </div>
-                <div className={`readiness-item ${gpsState.ready ? 'ready' : 'not-ready'}`}>
+                <div
+                  className={`readiness-item ${gpsState.ready ? 'ready' : 'not-ready'}`}
+                  onClick={() => !gpsState.ready && refreshGeolocation()}
+                  style={{ cursor: gpsState.ready ? 'default' : 'pointer' }}
+                  title={gpsState.ready ? 'Lokasi GPS siap' : 'Klik untuk memuat ulang lokasi GPS'}
+                >
                   {gpsState.ready ? <CheckCircle2 size={16} /> : <div style={{ width: '10px', height: '10px', borderRadius: '50%', background: 'currentColor' }} />}
-                  <span>Lokasi GPS: {gpsState.ready ? 'Tersedia' : 'Memuat...'}</span>
+                  <span>Lokasi GPS: {gpsState.ready ? 'Tersedia' : (gpsState.error ? 'Klik untuk muat ulang GPS' : 'Memuat...')}</span>
                 </div>
               </div>
 

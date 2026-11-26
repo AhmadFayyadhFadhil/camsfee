@@ -425,7 +425,7 @@ export default function RoomAssets({ initialBuildingId = null, user = null }) {
   const handleOpenAddAssetForm = () => {
     setEditingAsset(null);
     setAssetFormItems([
-      { id: 'item-1', nama_aset: '', kode_aset: generateAssetCode(), jumlah: 1, status: 'active' }
+      { id: 'item-1', nama_aset: '', kode_aset: '', jumlah: 1, status: 'active', file: null, preview: '', remove_photo: false }
     ]);
     setShowAssetForm(true);
   };
@@ -433,7 +433,16 @@ export default function RoomAssets({ initialBuildingId = null, user = null }) {
   const handleOpenEditAsset = (asset) => {
     setEditingAsset(asset);
     setAssetFormItems([
-      { id: 'edit-1', nama_aset: asset.nama_aset, kode_aset: asset.kode_aset, jumlah: asset.jumlah || 1, status: asset.status || 'active' }
+      {
+        id: 'edit-1',
+        nama_aset: asset.nama_aset || '',
+        kode_aset: asset.kode_aset || '',
+        jumlah: asset.jumlah || 1,
+        status: asset.status || 'active',
+        file: null,
+        preview: asset.foto_url || '',
+        remove_photo: false
+      }
     ]);
     setShowAssetForm(true);
   };
@@ -441,7 +450,7 @@ export default function RoomAssets({ initialBuildingId = null, user = null }) {
   const handleAddAssetRow = () => {
     setAssetFormItems(prev => [
       ...prev,
-      { id: `item-${Date.now()}`, nama_aset: '', kode_aset: generateAssetCode(), jumlah: 1, status: 'active' }
+      { id: `item-${Date.now()}`, nama_aset: '', kode_aset: '', jumlah: 1, status: 'active', file: null, preview: '', remove_photo: false }
     ]);
   };
 
@@ -454,6 +463,23 @@ export default function RoomAssets({ initialBuildingId = null, user = null }) {
     setAssetFormItems(prev => prev.map(item => item.id === id ? { ...item, [field]: value } : item));
   };
 
+  const handleAssetPhotoChange = async (id, file) => {
+    if (!file) return;
+    try {
+      const compressed = await compressImage(file, 1600, 1000 * 1024);
+      const blobToUse = compressed || file;
+      const preview = URL.createObjectURL(blobToUse);
+      setAssetFormItems(prev => prev.map(item => item.id === id ? { ...item, file: blobToUse, preview, remove_photo: false } : item));
+    } catch (e) {
+      const preview = URL.createObjectURL(file);
+      setAssetFormItems(prev => prev.map(item => item.id === id ? { ...item, file, preview, remove_photo: false } : item));
+    }
+  };
+
+  const handleRemoveAssetPhoto = (id) => {
+    setAssetFormItems(prev => prev.map(item => item.id === id ? { ...item, file: null, preview: '', remove_photo: true } : item));
+  };
+
   const handleSaveAssets = async (e) => {
     e.preventDefault();
     if (!activeRoomInModal) return;
@@ -461,10 +487,6 @@ export default function RoomAssets({ initialBuildingId = null, user = null }) {
     for (const item of assetFormItems) {
       if (!item.nama_aset.trim()) {
         setError('Harap isi nama seluruh aset.');
-        return;
-      }
-      if (!item.kode_aset.trim()) {
-        setError('Harap isi kode untuk seluruh aset.');
         return;
       }
     }
@@ -475,12 +497,19 @@ export default function RoomAssets({ initialBuildingId = null, user = null }) {
     try {
       if (editingAsset) {
         const item = assetFormItems[0];
-        const res = await api.put(`/room-assets/${editingAsset.id}`, {
-          nama_aset: item.nama_aset,
-          kode_aset: item.kode_aset,
-          jumlah: parseInt(item.jumlah) || 1,
-          status: item.status,
-        });
+        const formData = new FormData();
+        formData.append('nama_aset', item.nama_aset.trim());
+        formData.append('kode_aset', (item.kode_aset || '').trim());
+        formData.append('jumlah', parseInt(item.jumlah) || 1);
+        formData.append('status', item.status || 'active');
+        if (item.remove_photo) {
+          formData.append('remove_photo', '1');
+        }
+        if (item.file) {
+          formData.append('foto_aset', item.file, `asset-${editingAsset.id}.jpg`);
+        }
+
+        const res = await api.post(`/room-assets/${editingAsset.id}`, formData);
         if (res.success) {
           setSuccessMsg(`Aset '${item.nama_aset}' berhasil diperbarui.`);
           setShowAssetForm(false);
@@ -490,13 +519,18 @@ export default function RoomAssets({ initialBuildingId = null, user = null }) {
         }
       } else {
         for (const item of assetFormItems) {
-          await api.post('/room-assets', {
-            room_id: activeRoomInModal.id,
-            nama_aset: item.nama_aset,
-            kode_aset: item.kode_aset,
-            jumlah: parseInt(item.jumlah) || 1,
-            status: item.status,
-          });
+          const formData = new FormData();
+          formData.append('room_id', activeRoomInModal.id);
+          formData.append('nama_aset', item.nama_aset.trim());
+          if ((item.kode_aset || '').trim()) {
+            formData.append('kode_aset', item.kode_aset.trim());
+          }
+          formData.append('jumlah', parseInt(item.jumlah) || 1);
+          formData.append('status', item.status || 'active');
+          if (item.file) {
+            formData.append('foto_aset', item.file, `asset-${Date.now()}.jpg`);
+          }
+          await api.post('/room-assets', formData);
         }
         setSuccessMsg(`Berhasil menambahkan ${assetFormItems.length} aset baru ke ruang ${activeRoomInModal.nama_ruangan}.`);
         setShowAssetForm(false);
@@ -504,7 +538,11 @@ export default function RoomAssets({ initialBuildingId = null, user = null }) {
         fetchBuildingsData(false);
       }
     } catch (err) {
-      setError(err.message || 'Gagal menyimpan data aset.');
+      if (err.errors) {
+        setError(Object.values(err.errors).flat().join(' '));
+      } else {
+        setError(err.message || 'Gagal menyimpan data aset.');
+      }
     } finally {
       setSavingAsset(false);
     }
@@ -1483,11 +1521,11 @@ export default function RoomAssets({ initialBuildingId = null, user = null }) {
                         <form onSubmit={handleSaveAssets}>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                             {assetFormItems.map((item) => (
-                              <div key={item.id} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr)) 80px 40px', gap: '8px', alignItems: 'center' }}>
+                              <div key={item.id} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(135px, 1fr)) 75px auto auto', gap: '8px', alignItems: 'center' }}>
                                 <input
                                   type="text"
                                   className="form-control form-control-sm"
-                                  placeholder="Nama Aset (cth: Meja Kerja)"
+                                  placeholder="Nama Aset * (cth: Meja Kerja)"
                                   value={item.nama_aset}
                                   onChange={(e) => handleAssetFieldChange(item.id, 'nama_aset', e.target.value)}
                                   required
@@ -1495,21 +1533,55 @@ export default function RoomAssets({ initialBuildingId = null, user = null }) {
                                 <input
                                   type="text"
                                   className="form-control form-control-sm"
-                                  placeholder="Kode Aset"
+                                  placeholder="Nomor / Kode Aset (Opsional)"
                                   value={item.kode_aset}
                                   onChange={(e) => handleAssetFieldChange(item.id, 'kode_aset', e.target.value)}
-                                  required
                                 />
                                 <input
                                   type="number"
                                   className="form-control form-control-sm"
-                                  placeholder="Jumlah"
+                                  placeholder="Jumlah *"
                                   min="1"
                                   value={item.jumlah}
                                   onChange={(e) => handleAssetFieldChange(item.id, 'jumlah', e.target.value)}
                                   style={{ textAlign: 'center' }}
                                   required
                                 />
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                  <label
+                                    className="btn btn-secondary btn-sm"
+                                    style={{ cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px', margin: 0, padding: '6px 10px', fontSize: '0.78rem' }}
+                                    title="Unggah Foto Aset (Opsional)"
+                                  >
+                                    <Camera size={14} />
+                                    <span>{item.preview ? 'Ganti Foto' : 'Foto (Opsional)'}</span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      style={{ display: 'none' }}
+                                      onChange={(e) => handleAssetPhotoChange(item.id, e.target.files[0])}
+                                    />
+                                  </label>
+                                  {item.preview && (
+                                    <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+                                      <img
+                                        src={item.preview}
+                                        alt="Foto Aset"
+                                        style={{ width: '32px', height: '32px', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--border-color)', cursor: 'pointer' }}
+                                        onClick={() => setPreviewPhotoUrl(item.preview)}
+                                        title="Klik untuk perbesar"
+                                      />
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveAssetPhoto(item.id)}
+                                        style={{ position: 'absolute', top: '-6px', right: '-6px', width: '16px', height: '16px', borderRadius: '50%', background: 'var(--danger)', color: 'white', border: 'none', fontSize: '10px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                                        title="Hapus foto"
+                                      >
+                                        &times;
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
                                 {!editingAsset && assetFormItems.length > 1 && (
                                   <button
                                     type="button"
@@ -1578,8 +1650,27 @@ export default function RoomAssets({ initialBuildingId = null, user = null }) {
                             {roomAssetsList.map(a => (
                               <tr key={a.id}>
                                 <td>
-                                  <strong style={{ fontSize: '0.9rem', color: 'var(--text-primary)' }}>{a.nama_aset}</strong>
-                                  <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{a.kode_aset}</div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                    {a.foto_url ? (
+                                      <img
+                                        src={a.foto_url}
+                                        alt={a.nama_aset}
+                                        style={{ width: '38px', height: '38px', objectFit: 'cover', borderRadius: '8px', border: '1px solid var(--border-color)', cursor: 'pointer', flexShrink: 0 }}
+                                        onClick={() => setPreviewPhotoUrl(a.foto_url)}
+                                        title="Klik untuk melihat foto aset"
+                                      />
+                                    ) : (
+                                      <div style={{ width: '38px', height: '38px', borderRadius: '8px', background: 'rgba(14, 49, 146, 0.06)', color: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                                        <Box size={16} />
+                                      </div>
+                                    )}
+                                    <div>
+                                      <strong style={{ fontSize: '0.9rem', color: 'var(--text-primary)' }}>{a.nama_aset}</strong>
+                                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                        {a.kode_aset ? `Nomor/Kode: ${a.kode_aset}` : 'Tanpa Nomor Aset'}
+                                      </div>
+                                    </div>
+                                  </div>
                                 </td>
                                 <td>
                                   <span style={{ fontWeight: 800, fontSize: '0.95rem' }}>{a.jumlah || 1}</span> Unit
