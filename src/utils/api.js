@@ -73,7 +73,8 @@ class ApiClient {
 
     // Relasi invalidasi antar-entitas
     const relations = {
-      '/rooms': ['/rooms', '/dashboard'],
+      '/rooms': ['/rooms', '/room-areas', '/dashboard'],
+      '/room-areas': ['/room-areas', '/rooms', '/dashboard'],
       '/buildings': ['/buildings', '/rooms', '/dashboard'],
       '/schedules': ['/schedules', '/tasks', '/dashboard'],
       '/cs-assignments': ['/cs-assignments', '/schedules', '/tasks', '/dashboard'],

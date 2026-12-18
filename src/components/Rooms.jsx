@@ -44,6 +44,17 @@ export default function Rooms() {
   const [selectedAreaFilter, setSelectedAreaFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
+  // Modal Master Area Ruangan State
+  const [showAreaModal, setShowAreaModal] = useState(false);
+  const [editingArea, setEditingArea] = useState(null);
+  const [areaNomor, setAreaNomor] = useState('');
+  const [areaNama, setAreaNama] = useState('');
+  const [areaUrutan, setAreaUrutan] = useState('');
+  const [areaIsActive, setAreaIsActive] = useState(true);
+  const [areaSaving, setAreaSaving] = useState(false);
+  const [areaError, setAreaError] = useState(null);
+  const [areaSuccess, setAreaSuccess] = useState(null);
+
   // Logika Filter Ruangan berdasarkan Gedung + PIC Aktif
   const filteredRooms = rooms.filter(r => {
     const matchBuilding = selectedBuildingFilter === '' ||
@@ -89,12 +100,24 @@ export default function Rooms() {
   // Refetch hanya data ruangan tanpa memuat ulang master lookup
   const fetchRooms = async () => {
     try {
-      const res = await api.get('/rooms?per_page=1000');
+      const res = await api.get('/rooms?per_page=1000', { forceRefresh: true });
       if (res.success) {
         setRooms(res.data.data || res.data || []);
       }
     } catch (err) {
       console.error('Failed to refresh rooms list:', err);
+    }
+  };
+
+  // Refetch daftar master area ruangan (forceRefresh agar langsung sinkron setelah mutasi)
+  const fetchAreas = async () => {
+    try {
+      const res = await api.get('/room-areas', { forceRefresh: true });
+      if (res.success) {
+        setAreas(res.data.data || res.data || []);
+      }
+    } catch (err) {
+      console.error('Failed to refresh room areas:', err);
     }
   };
 
@@ -303,6 +326,130 @@ export default function Rooms() {
     }
   };
 
+  const resetAreaForm = () => {
+    setEditingArea(null);
+    setAreaNomor('');
+    setAreaNama('');
+    setAreaUrutan('');
+    setAreaIsActive(true);
+  };
+
+  const handleOpenAreaModal = () => {
+    resetAreaForm();
+    setAreaError(null);
+    setAreaSuccess(null);
+    setShowAreaModal(true);
+    fetchAreas();
+  };
+
+  const handleEditArea = (area) => {
+    setEditingArea(area);
+    setAreaNomor(area.nomor || '');
+    setAreaNama(area.nama_area || '');
+    setAreaUrutan(area.urutan !== null && area.urutan !== undefined ? String(area.urutan) : '');
+    setAreaIsActive(area.is_active !== false);
+    setAreaError(null);
+    setAreaSuccess(null);
+  };
+
+  const handleSaveArea = async (e) => {
+    e.preventDefault();
+    setAreaError(null);
+    setAreaSuccess(null);
+    setAreaSaving(true);
+
+    const payload = {
+      nomor: areaNomor.trim(),
+      nama_area: areaNama.trim(),
+      urutan: areaUrutan !== '' ? parseInt(areaUrutan, 10) : null,
+      is_active: areaIsActive,
+    };
+
+    try {
+      const res = editingArea
+        ? await api.put(`/room-areas/${editingArea.id}`, payload)
+        : await api.post('/room-areas', payload);
+
+      if (res.success) {
+        const saved = res.data;
+        setAreaSuccess(res.message || (editingArea ? 'Area ruangan berhasil diperbarui.' : 'Area ruangan baru berhasil ditambahkan.'));
+        // Jika dibuat dari dalam form Tambah/Edit Ruangan dan area belum dipilih, otomatis pilih area baru
+        if (!editingArea && showForm && !areaId && saved?.id) {
+          setAreaId(saved.id);
+        }
+        resetAreaForm();
+        await Promise.all([fetchAreas(), fetchRooms()]);
+      }
+    } catch (err) {
+      if (err.errors) {
+        setAreaError(Object.values(err.errors).flat().join(' '));
+      } else {
+        setAreaError(err.message || 'Gagal menyimpan area ruangan.');
+      }
+    } finally {
+      setAreaSaving(false);
+    }
+  };
+
+  const handleToggleAreaStatus = async (area) => {
+    setAreaError(null);
+    setAreaSuccess(null);
+    try {
+      const res = await api.put(`/room-areas/${area.id}`, {
+        nomor: area.nomor,
+        nama_area: area.nama_area,
+        urutan: area.urutan,
+        is_active: !area.is_active,
+      });
+      if (res.success) {
+        setAreaSuccess(`Area "${area.nama_area}" ${!area.is_active ? 'diaktifkan' : 'dinonaktifkan'}.`);
+        await fetchAreas();
+      }
+    } catch (err) {
+      setAreaError(err.message || 'Gagal mengubah status area.');
+    }
+  };
+
+  const handleDeleteArea = async (area) => {
+    const roomsCount = Number(area.rooms_count || 0);
+    const detailMsg = roomsCount > 0
+      ? `Area "${area.nomor} ${area.nama_area}" masih memiliki ${roomsCount} ruangan. Menghapus area tidak menghapus ruangan tersebut, tetapi status areanya menjadi "Belum ada area". Lanjutkan?`
+      : `Apakah Anda yakin ingin menghapus area "${area.nomor} ${area.nama_area}"?`;
+
+    if (!(await confirm({
+      title: 'Hapus Area Ruangan',
+      message: detailMsg,
+      confirmText: 'Ya, Hapus',
+      cancelText: 'Batal',
+      type: 'danger'
+    }))) {
+      return;
+    }
+
+    setAreaError(null);
+    setAreaSuccess(null);
+    try {
+      const res = await api.delete(`/room-areas/${area.id}`);
+      if (res.success) {
+        if (editingArea?.id === area.id) {
+          resetAreaForm();
+        }
+        if (selectedAreaFilter === area.id) {
+          setSelectedAreaFilter('');
+        }
+        if (areaId === area.id) {
+          setAreaId('');
+        }
+        setAreaSuccess(res.message || 'Area ruangan berhasil dihapus.');
+        await Promise.all([fetchAreas(), fetchRooms()]);
+      }
+    } catch (err) {
+      setAreaError(err.message || 'Gagal menghapus area ruangan.');
+    }
+  };
+
+  const selectableAreas = areas.filter(a => a.is_active !== false || a.id === areaId);
+
   return (
     <div>
       {showBulkPrint && <BulkQrPrint onClose={() => setShowBulkPrint(false)} />}
@@ -313,7 +460,10 @@ export default function Rooms() {
           <p style={{ color: 'var(--text-secondary)' }}>Manajemen ruangan, alokasi PIC, template checklist, dan cetak massal QR Code</p>
         </div>
         {!showForm && !previewingRoom && (
-          <div style={{ display: 'flex', gap: '10px' }}>
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+            <button className="btn btn-secondary" onClick={handleOpenAreaModal} style={{ display: 'inline-flex', gap: '6px' }}>
+              <Layers size={16} /> Kelola Area
+            </button>
             <button className="btn btn-secondary" onClick={() => setShowBulkPrint(true)} style={{ display: 'inline-flex', gap: '6px' }}>
               <Printer size={16} /> Cetak Massal QR Code
             </button>
@@ -387,7 +537,9 @@ export default function Rooms() {
                 <option value="">Semua Area</option>
                 <option value="__no_area__">— Belum ada area —</option>
                 {areas.map(a => (
-                  <option key={a.id} value={a.id}>{a.nomor} {a.nama_area}</option>
+                  <option key={a.id} value={a.id}>
+                    {a.nomor} {a.nama_area}{a.is_active === false ? ' (Non-aktif)' : ''}
+                  </option>
                 ))}
               </select>
             </div>
@@ -502,7 +654,17 @@ export default function Rooms() {
                 </div>
 
                 <div className="form-group" style={{ margin: 0 }}>
-                  <label className="form-label" style={{ fontWeight: 700 }}>Area Ruangan *</label>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '8px' }}>
+                    <label className="form-label" style={{ fontWeight: 700, margin: 0 }}>Area Ruangan *</label>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={handleOpenAreaModal}
+                      style={{ fontSize: '0.75rem', padding: '3px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                    >
+                      <Layers size={12} /> Kelola Area
+                    </button>
+                  </div>
                   <select
                     className="form-control form-select"
                     value={areaId}
@@ -510,8 +672,10 @@ export default function Rooms() {
                     required
                   >
                     <option value="" disabled>Pilih Area</option>
-                    {areas.map(a => (
-                      <option key={a.id} value={a.id}>{a.nomor} {a.nama_area}</option>
+                    {selectableAreas.map(a => (
+                      <option key={a.id} value={a.id}>
+                        {a.nomor} {a.nama_area}{a.is_active === false ? ' (Non-aktif)' : ''}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -697,6 +861,216 @@ export default function Rooms() {
                 <Download size={16} /> Unduh File PNG
               </button>
               <button className="btn btn-secondary" onClick={() => setPreviewingRoom(null)}>
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MASTER AREA MODAL (Floating Pop-up) */}
+      {showAreaModal && (
+        <div className="modal-backdrop" onClick={() => setShowAreaModal(false)}>
+          <div
+            className="glass-panel"
+            style={{ maxWidth: '760px', width: '94vw', maxHeight: '88vh', overflowY: 'auto', padding: '26px', borderRadius: 'var(--radius-2xl)', background: '#ffffff' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <div>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                  Master Data
+                </span>
+                <h2 className="modal-title" style={{ marginTop: '2px' }}>Kelola Area Ruangan</h2>
+              </div>
+              <button
+                type="button"
+                className="modal-close-btn"
+                onClick={() => setShowAreaModal(false)}
+                title="Tutup modal area"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {areaSuccess && (
+              <div className="alert alert-success" style={{ marginBottom: '14px' }}>
+                <Check size={16} />
+                <span>{areaSuccess}</span>
+              </div>
+            )}
+            {areaError && (
+              <div className="alert alert-danger" style={{ marginBottom: '14px' }}>
+                <ShieldAlert size={16} />
+                <span>{areaError}</span>
+              </div>
+            )}
+
+            {/* Form Tambah / Edit Area */}
+            <form
+              onSubmit={handleSaveArea}
+              style={{
+                background: 'rgba(14, 49, 146, 0.03)',
+                border: '1px solid var(--border-color)',
+                borderRadius: 'var(--radius-xl)',
+                padding: '14px 16px',
+                marginBottom: '18px'
+              }}
+            >
+              <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '10px' }}>
+                {editingArea ? `Edit Area: ${editingArea.nomor} ${editingArea.nama_area}` : 'Tambah Area Baru'}
+              </div>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <div style={{ width: '95px', flexShrink: 0 }}>
+                  <label className="form-label" style={{ fontSize: '0.76rem', fontWeight: 600 }}>Nomor *</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={areaNomor}
+                    onChange={(e) => setAreaNomor(e.target.value)}
+                    placeholder="mis. 1.5"
+                    maxLength={10}
+                    required
+                    style={{ height: '36px', fontSize: '0.88rem' }}
+                  />
+                </div>
+                <div style={{ flex: '1', minWidth: '180px' }}>
+                  <label className="form-label" style={{ fontSize: '0.76rem', fontWeight: 600 }}>Nama Area *</label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    value={areaNama}
+                    onChange={(e) => setAreaNama(e.target.value)}
+                    placeholder="mis. PRODUKSI UTAMA"
+                    maxLength={100}
+                    required
+                    style={{ height: '36px', fontSize: '0.88rem' }}
+                  />
+                </div>
+                <div style={{ width: '95px', flexShrink: 0 }}>
+                  <label className="form-label" style={{ fontSize: '0.76rem', fontWeight: 600 }}>Urutan</label>
+                  <input
+                    type="number"
+                    className="form-control"
+                    value={areaUrutan}
+                    onChange={(e) => setAreaUrutan(e.target.value)}
+                    placeholder="Auto"
+                    min="1"
+                    max="9999"
+                    style={{ height: '36px', fontSize: '0.88rem' }}
+                  />
+                </div>
+                {editingArea && (
+                  <div style={{ width: '115px', flexShrink: 0 }}>
+                    <label className="form-label" style={{ fontSize: '0.76rem', fontWeight: 600 }}>Status</label>
+                    <select
+                      className="form-control form-select"
+                      value={areaIsActive ? '1' : '0'}
+                      onChange={(e) => setAreaIsActive(e.target.value === '1')}
+                      style={{ height: '36px', fontSize: '0.85rem' }}
+                    >
+                      <option value="1">Aktif</option>
+                      <option value="0">Non-aktif</option>
+                    </select>
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-sm"
+                    disabled={areaSaving}
+                    style={{ height: '36px', padding: '0 14px', fontWeight: 700, whiteSpace: 'nowrap' }}
+                  >
+                    <Plus size={14} /> {areaSaving ? 'Menyimpan...' : (editingArea ? 'Simpan' : 'Tambah')}
+                  </button>
+                  {editingArea && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={resetAreaForm}
+                      style={{ height: '36px', padding: '0 12px' }}
+                    >
+                      Batal
+                    </button>
+                  )}
+                </div>
+              </div>
+            </form>
+
+            {/* Tabel Daftar Area */}
+            <div className="table-container" style={{ maxHeight: '340px', overflowY: 'auto' }}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th style={{ width: '68px' }}>Urutan</th>
+                    <th style={{ width: '80px' }}>Nomor</th>
+                    <th>Nama Area</th>
+                    <th style={{ width: '100px' }}>Ruangan</th>
+                    <th style={{ width: '100px' }}>Status</th>
+                    <th style={{ width: '100px' }}>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {areas.map(area => (
+                    <tr key={area.id}>
+                      <td><code>#{area.urutan ?? '-'}</code></td>
+                      <td style={{ fontWeight: 600 }}>{area.nomor}</td>
+                      <td style={{ fontWeight: 600 }}>{area.nama_area}</td>
+                      <td>
+                        <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                          {area.rooms_count ?? 0} ruangan
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleAreaStatus(area)}
+                          className={`role-badge ${area.is_active !== false ? 'role-cs' : 'role-admin'}`}
+                          style={{ border: 'none', cursor: 'pointer' }}
+                          title="Klik untuk ubah status aktif/non-aktif"
+                        >
+                          {area.is_active !== false ? 'Aktif' : 'Non-aktif'}
+                        </button>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: '6px' }}>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleEditArea(area)}
+                            style={{ padding: '5px' }}
+                            title="Edit Area"
+                            aria-label={`Edit area ${area.nama_area}`}
+                          >
+                            <Edit2 size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => handleDeleteArea(area)}
+                            style={{ padding: '5px', color: 'var(--danger)' }}
+                            title="Hapus Area"
+                            aria-label={`Hapus area ${area.nama_area}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {areas.length === 0 && (
+                    <tr>
+                      <td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '24px' }}>
+                        Belum ada master area ruangan. Tambahkan area baru di form atas.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="modal-footer" style={{ marginTop: '16px' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setShowAreaModal(false)}>
                 Tutup
               </button>
             </div>
