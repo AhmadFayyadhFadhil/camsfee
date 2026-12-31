@@ -3,6 +3,7 @@ import { api } from '../utils/api';
 import { FREQUENCIES, DAYS_OF_WEEK } from '../utils/constants';
 import { Calendar, Plus, Trash2, Check, X, ShieldAlert, Clock, User, Clipboard, Sliders, Search, Filter, RefreshCw, Building, Edit2, Layers } from 'lucide-react';
 import { useConfirm } from '../context/ConfirmContext.jsx';
+import ObRosterPanel from './ObRosterPanel.jsx';
 
 export default function Schedules() {
   const confirm = useConfirm();
@@ -688,6 +689,12 @@ export default function Schedules() {
           onClick={() => { setActiveSubTab('assignments'); setShowScheduleForm(false); setShowAssignmentForm(false); setError(null); setSuccessMsg(null); }}
         >
           <Calendar size={16} /> Penugasan Harian CS
+        </button>
+        <button 
+          className={`btn ${activeSubTab === 'roster' ? 'btn-primary' : 'btn-secondary'}`}
+          onClick={() => { setActiveSubTab('roster'); setShowScheduleForm(false); setShowAssignmentForm(false); setError(null); setSuccessMsg(null); }}
+        >
+          <Layers size={16} /> Roster Bulanan OB
         </button>
       </div>
 
@@ -1630,6 +1637,9 @@ export default function Schedules() {
           )}
         </div>
       )}
+
+      {/* ROSTER BULANAN OB VIEW */}
+      {activeSubTab === 'roster' && <ObRosterPanel />}
     </div>
   );
 }
