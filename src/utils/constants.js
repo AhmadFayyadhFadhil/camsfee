@@ -4,8 +4,7 @@ export const ROLES = [
   { id: 1, name: 'admin', label: 'Admin / Administrator' },
   { id: 2, name: 'supervisor', label: 'Supervisor' },
   { id: 4, name: 'cleaning_service', label: 'Cleaning Service (CS)' },
-  { id: 3, name: 'pic', label: 'PIC (Person In Charge)' },
-  { id: 5, name: 'guest', label: 'Guest' },
+  { id: 5, name: 'guest', label: 'Pelapor / Guest' },
 ];
 
 // Hierarki Supervisor 4 jenjang (1 = terendah, 4 = tertinggi)

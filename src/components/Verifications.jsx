@@ -833,6 +833,11 @@ export default function Verifications() {
                 Dialihkan: {selectedSubmission.workflow.redirect_reason_label || 'ke Supervisor tertinggi'}
               </span>
             )}
+            {selectedSubmission.workflow?.allow_next_morning_check && (
+              <span className="status-badge status-waiting_verification" style={{ marginBottom: '6px', marginLeft: '6px', background: 'rgba(37, 99, 235, 0.1)', color: '#1d4ed8' }}>
+                Shift 2 Office — Boleh dicek besok pagi
+              </span>
+            )}
             <h2 style={{ margin: 0, fontSize: '1.35rem', marginTop: '4px', fontWeight: 800 }}>
               Ruang: {selectedSubmission.task?.room?.name} ({selectedSubmission.task?.room?.code})
             </h2>

@@ -85,7 +85,6 @@ export default function Dashboard({ user, setCurrentTab, setOpenScanModalOnMount
 
   const userRoles = activeUser.roles || [];
   const isAdminOrSupervisor = userRoles.includes('admin') || userRoles.includes('supervisor');
-  const isPic = userRoles.includes('pic');
   const isCs = userRoles.includes('cleaning_service') || userRoles.includes('cs');
   const isOb = userRoles.includes('ob');
 
@@ -130,8 +129,6 @@ export default function Dashboard({ user, setCurrentTab, setOpenScanModalOnMount
       let endpoint = '';
       if (isAdminOrSupervisor) {
         endpoint = '/dashboard/supervisor';
-      } else if (isPic) {
-        endpoint = '/dashboard/pic';
       } else if (isCs) {
         endpoint = '/dashboard/cs';
       } else if (isOb) {
@@ -139,7 +136,7 @@ export default function Dashboard({ user, setCurrentTab, setOpenScanModalOnMount
       }
 
       if (endpoint) {
-        const queryParams = (isAdminOrSupervisor || isPic) ? getDateParams(activePeriod) : '';
+        const queryParams = isAdminOrSupervisor ? getDateParams(activePeriod) : '';
         const response = await api.get(`${endpoint}${queryParams}`);
         if (response.success) {
           setData(response.data);

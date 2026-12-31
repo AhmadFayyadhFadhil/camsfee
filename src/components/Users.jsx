@@ -303,8 +303,8 @@ export default function UsersList({ currentUser, isSupervisor, isAdmin }) {
               <option value="">Semua Role</option>
               <option value="admin">Admin</option>
               <option value="supervisor">Supervisor</option>
-              <option value="pic">PIC</option>
               <option value="cleaning_service">Cleaning Service</option>
+              <option value="guest">Pelapor / Guest</option>
             </select>
           </div>
           <div style={{ width: '180px' }}>

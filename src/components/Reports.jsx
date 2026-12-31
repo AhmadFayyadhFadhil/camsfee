@@ -9,12 +9,40 @@ export default function Reports() {
   const [successMsg, setSuccessMsg] = useState(null);
 
   // Filters State
-  const [dateFrom, setDateFrom] = useState(new Date().toISOString().split('T')[0]);
-  const [dateTo, setDateTo] = useState(new Date().toISOString().split('T')[0]);
+  const todayStr = new Date().toLocaleDateString('en-CA');
+  const [periodMode, setPeriodMode] = useState('date'); // 'date' | 'month' | 'year' | 'custom'
+  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [selectedMonth, setSelectedMonth] = useState(todayStr.slice(0, 7));
+  const [selectedYear, setSelectedYear] = useState(todayStr.slice(0, 4));
+  const [dateFrom, setDateFrom] = useState(todayStr);
+  const [dateTo, setDateTo] = useState(todayStr);
   const [buildingId, setBuildingId] = useState('');
   const [status, setStatus] = useState('');
   const [reportType, setReportType] = useState('cleanliness'); // 'cleanliness' or 'findings'
   const [prioritas, setPrioritas] = useState('');
+
+  const computeDateRange = () => {
+    if (periodMode === 'date') {
+      return { from: selectedDate, to: selectedDate, label: selectedDate };
+    }
+    if (periodMode === 'month') {
+      const [y, m] = selectedMonth.split('-').map(Number);
+      const lastDay = new Date(y, m, 0).getDate();
+      return {
+        from: `${selectedMonth}-01`,
+        to: `${selectedMonth}-${String(lastDay).padStart(2, '0')}`,
+        label: selectedMonth,
+      };
+    }
+    if (periodMode === 'year') {
+      return {
+        from: `${selectedYear}-01-01`,
+        to: `${selectedYear}-12-31`,
+        label: selectedYear,
+      };
+    }
+    return { from: dateFrom, to: dateTo, label: `${dateFrom}-to-${dateTo}` };
+  };
 
   const fetchBuildings = async () => {
     try {
@@ -50,9 +78,16 @@ export default function Reports() {
     setError(null);
     setSuccessMsg(null);
 
+    const range = computeDateRange();
+    if (!range.from || !range.to) {
+      setError('Pilih periode laporan terlebih dahulu.');
+      setLoading(false);
+      return;
+    }
+
     const payload = {
-      date_from: dateFrom,
-      date_to: dateTo,
+      date_from: range.from,
+      date_to: range.to,
     };
 
     if (buildingId) payload.building_id = buildingId;
@@ -75,7 +110,7 @@ export default function Reports() {
       const link = document.createElement('a');
       link.href = url;
       const fileNamePrefix = reportType === 'cleanliness' ? 'cams-cleanliness-report' : 'cams-findings-report';
-      link.download = `${fileNamePrefix}-${dateFrom}-to-${dateTo}.${fileExt}`;
+      link.download = `${fileNamePrefix}-${range.label}.${fileExt}`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -137,27 +172,64 @@ export default function Reports() {
         </div>
       </div>
 
-      <div className="grid-2-cols" style={{ marginBottom: '20px' }}>
-        <div className="form-group">
-          <label className="form-label">Tanggal Mulai</label>
-          <input 
-            type="date" 
-            className="form-control" 
-            value={dateFrom} 
-            onChange={(e) => setDateFrom(e.target.value)} 
-            required 
-          />
+      <div className="form-group" style={{ marginBottom: '16px' }}>
+        <label className="form-label">Filter Periode Laporan</label>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+          {[
+            { key: 'date', label: 'Per Tanggal' },
+            { key: 'month', label: 'Per Bulan' },
+            { key: 'year', label: 'Per Tahun' },
+            { key: 'custom', label: 'Custom Rentang' },
+          ].map(m => (
+            <button
+              key={m.key}
+              type="button"
+              onClick={() => setPeriodMode(m.key)}
+              className={`btn btn-sm ${periodMode === m.key ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ fontWeight: 700 }}
+            >
+              {m.label}
+            </button>
+          ))}
         </div>
-        <div className="form-group">
-          <label className="form-label">Tanggal Akhir</label>
-          <input 
-            type="date" 
-            className="form-control" 
-            value={dateTo} 
-            onChange={(e) => setDateTo(e.target.value)} 
-            required 
-          />
-        </div>
+
+        {periodMode === 'date' && (
+          <div className="form-group" style={{ maxWidth: '260px', margin: 0 }}>
+            <label className="form-label">Pilih Tanggal</label>
+            <input type="date" className="form-control" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} required />
+          </div>
+        )}
+
+        {periodMode === 'month' && (
+          <div className="form-group" style={{ maxWidth: '260px', margin: 0 }}>
+            <label className="form-label">Pilih Bulan</label>
+            <input type="month" className="form-control" value={selectedMonth} onChange={(e) => setSelectedMonth(e.target.value)} required />
+          </div>
+        )}
+
+        {periodMode === 'year' && (
+          <div className="form-group" style={{ maxWidth: '200px', margin: 0 }}>
+            <label className="form-label">Pilih Tahun</label>
+            <select className="form-control form-select" value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)}>
+              {['2025', '2026', '2027', '2028', '2029', '2030'].map(y => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        {periodMode === 'custom' && (
+          <div className="grid-2-cols">
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label">Tanggal Mulai</label>
+              <input type="date" className="form-control" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} required />
+            </div>
+            <div className="form-group" style={{ margin: 0 }}>
+              <label className="form-label">Tanggal Akhir</label>
+              <input type="date" className="form-control" value={dateTo} onChange={(e) => setDateTo(e.target.value)} required />
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="grid-2-cols" style={{ marginBottom: '30px' }}>

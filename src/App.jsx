@@ -442,7 +442,6 @@ export default function App() {
   // Get active roles for menu rendering & permissions (always evaluated before conditional returns)
   const isAdmin = Boolean(user?.roles && user.roles.includes('admin'));
   const isSupervisor = Boolean(user?.roles && user.roles.includes('supervisor'));
-  const isPic = Boolean(user?.roles && user.roles.includes('pic'));
   const isCs = Boolean(user?.roles && user.roles.includes('cleaning_service'));
   const isOb = Boolean(user?.roles && user.roles.includes('ob'));
   const isManager = Boolean(user?.roles && user.roles.includes('manager'));
@@ -458,7 +457,6 @@ export default function App() {
   const getRoleLabel = () => {
     if (isAdmin) return 'Admin';
     if (isSupervisor) return 'Supervisor';
-    if (isPic) return 'PIC Area';
     if (isCs) return 'CS Staff';
     if (isOb) return 'Office Boy';
     if (isManager) return 'Manager';
@@ -537,7 +535,7 @@ export default function App() {
       title: 'Logs',
       icon: History,
       defaultOpen: false,
-      visible: isAdmin || isSupervisor || isPic || isCs,
+      visible: isAdmin || isSupervisor || isCs,
       items: [
         { tab: 'audit_logs', label: 'Audit Trails', icon: FileText }
       ]

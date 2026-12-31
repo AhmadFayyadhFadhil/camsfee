@@ -190,12 +190,17 @@ export default function Findings({ user, isOb = false }) {
   const [error, setError] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
 
-  // Filter state
-  const [statusFilter, setStatusFilter] = useState('unresolved');
+  // Filter state & summary counts (Rusak / Maintenance / Selesai)
+  const [statusFilter, setStatusFilter] = useState('');
+  const [counts, setCounts] = useState({ all: 0, open: 0, in_progress: 0, resolved: 0 });
   
   // Create Form State
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [roomId, setRoomId] = useState('');
+  const [isManualLocation, setIsManualLocation] = useState(false);
+  const [manualLocation, setManualLocation] = useState('');
+  const [reporterName, setReporterName] = useState('');
+  const [reporterDepartment, setReporterDepartment] = useState('');
   const [roomSearchQuery, setRoomSearchQuery] = useState('');
   const [showRoomDropdown, setShowRoomDropdown] = useState(false);
   const [roomAssetId, setRoomAssetId] = useState('');
@@ -449,19 +454,19 @@ export default function Findings({ user, isOb = false }) {
 
   const isAdmin = Boolean(user?.roles && user.roles.includes('admin'));
   const isSupervisor = Boolean(user?.roles && user.roles.includes('supervisor'));
-  const isPic = Boolean(user?.roles && user.roles.includes('pic'));
   const isCs = Boolean(user?.roles && user.roles.includes('cleaning_service'));
+  const isGuestReporter = Boolean(user?.roles && (user.roles.includes('guest') || user.roles.includes('pelapor')));
   
-  // Otorisasi penyelesaian temuan
+  // Otorisasi penyelesaian temuan (akun pelapor tidak boleh ubah status)
   const getCanResolve = (f) => {
     if (isAdmin || isSupervisor) return true;
+    if (isGuestReporter) return false;
     if (user?.id && f.assigned_to === user.id) return true;
     return false;
   };
   
-  const canDelete = (finding) => {
-    if (isAdmin || isSupervisor || isPic) return true;
-    return false;
+  const canDelete = () => {
+    return isAdmin || isSupervisor;
   };
 
   const fetchAssignable = async () => {
@@ -576,6 +581,9 @@ export default function Findings({ user, isOb = false }) {
       const response = await api.get(url);
       if (response.success) {
         setFindings(response.data.data || response.data || []);
+        if (response.counts) {
+          setCounts(response.counts);
+        }
       }
     } catch (err) {
       if (showLoading) setError(err.message || 'Gagal memuat temuan masalah.');
@@ -730,8 +738,20 @@ export default function Findings({ user, isOb = false }) {
     setSuccessMsg(null);
     setSubmitting(true);
 
-    if (!roomId) {
-      setError('Pilih ruangan lokasi temuan.');
+    if (isGuestReporter && (!reporterName.trim() || !reporterDepartment.trim())) {
+      setError('Nama pelapor dan departemen wajib diisi.');
+      setSubmitting(false);
+      return;
+    }
+
+    if (isManualLocation) {
+      if (!manualLocation.trim()) {
+        setError('Isi lokasi kerusakan manual.');
+        setSubmitting(false);
+        return;
+      }
+    } else if (!roomId) {
+      setError('Pilih ruangan lokasi temuan atau centang isi lokasi manual.');
       setSubmitting(false);
       return;
     }
@@ -747,10 +767,16 @@ export default function Findings({ user, isOb = false }) {
       const compressedFindingPhoto = await compressImage(fotoTemuan, 1600, 1000 * 1024);
 
       const formData = new FormData();
-      formData.append('room_id', roomId);
-      if (roomAssetId) {
-        formData.append('room_asset_id', roomAssetId);
+      if (isManualLocation) {
+        formData.append('manual_location', manualLocation.trim());
+      } else {
+        formData.append('room_id', roomId);
+        if (roomAssetId) {
+          formData.append('room_asset_id', roomAssetId);
+        }
       }
+      if (reporterName.trim()) formData.append('reporter_name', reporterName.trim());
+      if (reporterDepartment.trim()) formData.append('reporter_department', reporterDepartment.trim());
       if (findingCategoryId) {
         formData.append('finding_category_id', findingCategoryId);
       }
@@ -763,6 +789,10 @@ export default function Findings({ user, isOb = false }) {
         setSuccessMsg('Temuan masalah berhasil dilaporkan dan notifikasi telah dikirim ke Supervisor.');
         setShowCreateForm(false);
         setRoomId('');
+        setIsManualLocation(false);
+        setManualLocation('');
+        setReporterName('');
+        setReporterDepartment('');
         setRoomSearchQuery('');
         setShowRoomDropdown(false);
         setRoomAssetId('');
@@ -923,11 +953,72 @@ export default function Findings({ user, isOb = false }) {
           </div>
 
           <form onSubmit={handleSaveReport}>
-            {/* 1. Ruangan Lokasi Kerusakan (Searchable Input + Dropdown) */}
+            {/* Identitas Pelapor (wajib untuk akun pelapor/guest) */}
+            <div className="grid-2-cols" style={{ gap: '12px', marginBottom: '16px' }}>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontWeight: 700 }}>
+                  Nama Pelapor {isGuestReporter ? '*' : '(Opsional)'}
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={reporterName}
+                  onChange={(e) => setReporterName(e.target.value)}
+                  placeholder="Contoh: Budi Santoso"
+                  required={isGuestReporter}
+                />
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label className="form-label" style={{ fontWeight: 700 }}>
+                  Departemen {isGuestReporter ? '*' : '(Opsional)'}
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={reporterDepartment}
+                  onChange={(e) => setReporterDepartment(e.target.value)}
+                  placeholder="Contoh: HRD & GA / Produksi / QC"
+                  required={isGuestReporter}
+                />
+              </div>
+            </div>
+
+            {/* 1. Ruangan Lokasi Kerusakan (Master atau Manual di luar Master) */}
             <div className="form-group" style={{ position: 'relative', marginBottom: '18px' }}>
-              <label className="form-label" style={{ fontWeight: 700 }}>
-                1. Ruangan Lokasi Kerusakan *
-              </label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap', gap: '8px' }}>
+                <label className="form-label" style={{ fontWeight: 700, margin: 0 }}>
+                  1. Lokasi Kerusakan *
+                </label>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, color: 'var(--primary)', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={isManualLocation}
+                    onChange={(e) => {
+                      setIsManualLocation(e.target.checked);
+                      if (e.target.checked) {
+                        setRoomId('');
+                        setRoomSearchQuery('');
+                        setShowRoomDropdown(false);
+                      } else {
+                        setManualLocation('');
+                      }
+                    }}
+                  />
+                  Lokasi di luar data master (isi manual)
+                </label>
+              </div>
+              {isManualLocation ? (
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Contoh: Area parkir timur dekat gerbang / Koridor Gudang 3..."
+                  value={manualLocation}
+                  onChange={(e) => setManualLocation(e.target.value)}
+                  style={{ height: '42px', fontSize: '0.9rem' }}
+                  required
+                />
+              ) : (
+              <>
               <div style={{ position: 'relative' }}>
                 <input 
                   type="text" 
@@ -941,7 +1032,7 @@ export default function Findings({ user, isOb = false }) {
                   }}
                   onFocus={() => setShowRoomDropdown(true)}
                   style={{ paddingRight: roomId ? '36px' : '14px', height: '42px', fontSize: '0.9rem' }}
-                  required
+                  required={!isManualLocation}
                 />
                 {roomId && (
                   <button
@@ -1050,6 +1141,8 @@ export default function Findings({ user, isOb = false }) {
                     </div>
                   )}
                 </div>
+              )}
+              </>
               )}
             </div>
 
@@ -1191,22 +1284,35 @@ export default function Findings({ user, isOb = false }) {
 
       {!showCreateForm && !resolvingFinding && (
         <div>
-          <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '12px', marginBottom: '20px' }}>
+          {/* 3 Kartu Status Ringkasan (Rusak / Maintenance / Sudah Diperbaiki) + Semua */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px', marginBottom: '18px' }}>
             {[
-              { key: '', label: 'Semua Status' },
-              { key: 'unresolved', label: 'Belum Diperbaiki' },
-              { key: 'in_progress', label: 'Sedang Dikerjakan' },
-              { key: 'resolved', label: 'Selesai' }
-            ].map(tab => (
-              <button
-                key={tab.key}
-                onClick={() => setStatusFilter(tab.key)}
-                className={`btn ${statusFilter === tab.key ? 'btn-primary' : 'btn-secondary'} btn-sm`}
-                style={{ fontWeight: 600, whiteSpace: 'nowrap' }}
-              >
-                {tab.label}
-              </button>
-            ))}
+              { key: '', label: 'Semua Laporan', value: counts.all ?? 0, color: 'var(--primary)', bg: 'rgba(14, 49, 146, 0.06)', border: 'rgba(14, 49, 146, 0.25)' },
+              { key: 'open', label: 'Rusak / Menunggu', value: counts.open ?? 0, color: '#b91c1c', bg: 'rgba(239, 68, 68, 0.08)', border: 'rgba(239, 68, 68, 0.35)' },
+              { key: 'in_progress', label: 'Sedang Maintenance', value: counts.in_progress ?? 0, color: '#b45309', bg: 'rgba(245, 158, 11, 0.1)', border: 'rgba(245, 158, 11, 0.35)' },
+              { key: 'resolved', label: 'Sudah Diperbaiki', value: counts.resolved ?? 0, color: '#15803d', bg: 'rgba(34, 197, 94, 0.09)', border: 'rgba(34, 197, 94, 0.35)' },
+            ].map(card => {
+              const active = statusFilter === card.key;
+              return (
+                <button
+                  key={card.key || 'all'}
+                  type="button"
+                  onClick={() => setStatusFilter(card.key)}
+                  style={{
+                    textAlign: 'left',
+                    padding: '14px 16px',
+                    borderRadius: 'var(--radius-xl)',
+                    background: active ? card.bg : '#ffffff',
+                    border: active ? `2px solid ${card.color}` : `1px solid ${card.border}`,
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                  }}
+                >
+                  <div style={{ fontSize: '1.5rem', fontWeight: 800, color: card.color, lineHeight: 1.1 }}>{card.value}</div>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-secondary)', marginTop: '4px' }}>{card.label}</div>
+                </button>
+              );
+            })}
           </div>
 
           {loading ? (
@@ -1232,9 +1338,9 @@ export default function Findings({ user, isOb = false }) {
 
                   <div style={{ flex: 1, minWidth: '200px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                      {f.status === 'resolved' && <span className="status-badge status-completed">Selesai Diperbaiki</span>}
-                      {f.status === 'in_progress' && <span className="status-badge status-in_progress">Sedang Dikerjakan</span>}
-                      {f.status === 'unresolved' && <span className="status-badge status-rejected">Belum Diperbaiki</span>}
+                      {f.status === 'resolved' && <span className="status-badge status-completed">Sudah Diperbaiki</span>}
+                      {f.status === 'in_progress' && <span className="status-badge status-in_progress">Sedang Maintenance</span>}
+                      {(f.status === 'open' || f.status === 'unresolved') && <span className="status-badge status-rejected">Rusak / Menunggu</span>}
 
                       {f.category_name && (
                         <span className="status-badge status-pending" style={{ fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -1249,13 +1355,16 @@ export default function Findings({ user, isOb = false }) {
                     </div>
 
                     <h3 style={{ fontSize: '1.1rem', fontWeight: 800, margin: '8px 0 4px' }}>
-                      Ruang: {f.room?.name || 'Ruangan'} ({f.room?.code})
+                      {f.room
+                        ? `Ruang: ${f.room.name} (${f.room.code})`
+                        : `Lokasi Manual: ${f.manual_location || '-'}`}
                     </h3>
                     <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', marginBottom: '6px', lineHeight: 1.4 }}>
                       {f.deskripsi || f.description}
                     </p>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                      Dilaporkan oleh: <strong>{f.reporter_name || 'Staf'}</strong> | Gedung: <strong>{f.room?.building?.name}</strong>
+                      Dilaporkan oleh: <strong>{f.reporter_name || 'Staf'}{f.reporter_department ? ` (${f.reporter_department})` : ''}</strong>
+                      {f.room?.building?.name && <> | Gedung: <strong>{f.room.building.name}</strong></>}
                     </div>
                     {f.deadline_perbaikan && (
                       <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px' }}>
