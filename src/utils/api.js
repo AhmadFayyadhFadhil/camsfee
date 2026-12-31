@@ -83,6 +83,7 @@ class ApiClient {
       '/users': ['/users', '/rooms', '/cs-assignments'],
       '/verifications': ['/verifications', '/tasks', '/dashboard', '/reports'],
       '/findings': ['/findings', '/dashboard'],
+      '/departments': ['/departments', '/findings'],
       '/tasks': ['/tasks', '/verifications', '/dashboard', '/reports'],
       '/cleaning-materials': ['/cleaning-materials', '/reports'],
       '/sla-parameters': ['/sla-parameters', '/verifications', '/dashboard'],

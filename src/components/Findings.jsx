@@ -197,10 +197,13 @@ export default function Findings({ user, isOb = false }) {
   // Create Form State
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [roomId, setRoomId] = useState('');
-  const [isManualLocation, setIsManualLocation] = useState(false);
-  const [manualLocation, setManualLocation] = useState('');
   const [reporterName, setReporterName] = useState('');
   const [reporterDepartment, setReporterDepartment] = useState('');
+  const [departments, setDepartments] = useState([]);
+  const [showDeptModal, setShowDeptModal] = useState(false);
+  const [newDeptName, setNewDeptName] = useState('');
+  const [deptSaving, setDeptSaving] = useState(false);
+  const [deptError, setDeptError] = useState(null);
   const [roomSearchQuery, setRoomSearchQuery] = useState('');
   const [showRoomDropdown, setShowRoomDropdown] = useState(false);
   const [roomAssetId, setRoomAssetId] = useState('');
@@ -618,9 +621,52 @@ export default function Findings({ user, isOb = false }) {
     }
   };
 
+  const fetchDepartments = async (forceRefresh = false) => {
+    try {
+      const response = await api.get('/departments?is_active=true', forceRefresh ? { forceRefresh: true } : { lookup: true });
+      if (response.success) {
+        setDepartments(response.data?.data || response.data || []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch departments:', err);
+    }
+  };
+
+  const handleAddDepartment = async (e) => {
+    e.preventDefault();
+    if (!newDeptName.trim()) return;
+    setDeptSaving(true);
+    setDeptError(null);
+    try {
+      const res = await api.post('/departments', { nama_departemen: newDeptName.trim() });
+      if (res.success) {
+        setNewDeptName('');
+        await fetchDepartments(true);
+      }
+    } catch (err) {
+      setDeptError(err.message || 'Gagal menambah departemen.');
+    } finally {
+      setDeptSaving(false);
+    }
+  };
+
+  const handleDeleteDepartment = async (dept) => {
+    setDeptError(null);
+    try {
+      const res = await api.delete(`/departments/${dept.id}`);
+      if (res.success) {
+        if (reporterDepartment === dept.nama_departemen) setReporterDepartment('');
+        await fetchDepartments(true);
+      }
+    } catch (err) {
+      setDeptError(err.message || 'Gagal menghapus departemen.');
+    }
+  };
+
   useEffect(() => {
     fetchRooms();
     fetchCategories();
+    fetchDepartments();
   }, []);
 
   useEffect(() => {
@@ -744,14 +790,9 @@ export default function Findings({ user, isOb = false }) {
       return;
     }
 
-    if (isManualLocation) {
-      if (!manualLocation.trim()) {
-        setError('Isi lokasi kerusakan manual.');
-        setSubmitting(false);
-        return;
-      }
-    } else if (!roomId) {
-      setError('Pilih ruangan lokasi temuan atau centang isi lokasi manual.');
+    const typedLocation = roomSearchQuery.trim();
+    if (!roomId && !typedLocation) {
+      setError('Lokasi kerusakan wajib diisi (pilih dari saran ruangan atau ketik lokasi manual).');
       setSubmitting(false);
       return;
     }
@@ -767,13 +808,13 @@ export default function Findings({ user, isOb = false }) {
       const compressedFindingPhoto = await compressImage(fotoTemuan, 1600, 1000 * 1024);
 
       const formData = new FormData();
-      if (isManualLocation) {
-        formData.append('manual_location', manualLocation.trim());
-      } else {
+      if (roomId) {
         formData.append('room_id', roomId);
         if (roomAssetId) {
           formData.append('room_asset_id', roomAssetId);
         }
+      } else {
+        formData.append('manual_location', typedLocation);
       }
       if (reporterName.trim()) formData.append('reporter_name', reporterName.trim());
       if (reporterDepartment.trim()) formData.append('reporter_department', reporterDepartment.trim());
@@ -789,8 +830,6 @@ export default function Findings({ user, isOb = false }) {
         setSuccessMsg('Temuan masalah berhasil dilaporkan dan notifikasi telah dikirim ke Supervisor.');
         setShowCreateForm(false);
         setRoomId('');
-        setIsManualLocation(false);
-        setManualLocation('');
         setReporterName('');
         setReporterDepartment('');
         setRoomSearchQuery('');
@@ -969,72 +1008,59 @@ export default function Findings({ user, isOb = false }) {
                 />
               </div>
               <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label" style={{ fontWeight: 700 }}>
-                  Departemen {isGuestReporter ? '*' : '(Opsional)'}
-                </label>
-                <input
-                  type="text"
-                  className="form-control"
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '8px' }}>
+                  <label className="form-label" style={{ fontWeight: 700, margin: 0 }}>
+                    Departemen {isGuestReporter ? '*' : '(Opsional)'}
+                  </label>
+                  {(isAdmin || isSupervisor) && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => { setDeptError(null); setShowDeptModal(true); fetchDepartments(true); }}
+                      style={{ fontSize: '0.72rem', padding: '2px 8px' }}
+                    >
+                      Kelola Departemen
+                    </button>
+                  )}
+                </div>
+                <select
+                  className="form-control form-select"
                   value={reporterDepartment}
                   onChange={(e) => setReporterDepartment(e.target.value)}
-                  placeholder="Contoh: HRD & GA / Produksi / QC"
                   required={isGuestReporter}
-                />
+                >
+                  <option value="">{isGuestReporter ? '— Pilih Departemen —' : '— Opsional —'}</option>
+                  {departments.map(d => (
+                    <option key={d.id} value={d.nama_departemen}>{d.nama_departemen}</option>
+                  ))}
+                </select>
               </div>
             </div>
 
-            {/* 1. Ruangan Lokasi Kerusakan (Master atau Manual di luar Master) */}
+            {/* 1. Ruangan / Lokasi Kerusakan (Native Combobox: pilih master ATAU ketik manual) */}
             <div className="form-group" style={{ position: 'relative', marginBottom: '18px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap', gap: '8px' }}>
-                <label className="form-label" style={{ fontWeight: 700, margin: 0 }}>
-                  1. Lokasi Kerusakan *
-                </label>
-                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem', fontWeight: 600, color: 'var(--primary)', cursor: 'pointer' }}>
-                  <input
-                    type="checkbox"
-                    checked={isManualLocation}
-                    onChange={(e) => {
-                      setIsManualLocation(e.target.checked);
-                      if (e.target.checked) {
-                        setRoomId('');
-                        setRoomSearchQuery('');
-                        setShowRoomDropdown(false);
-                      } else {
-                        setManualLocation('');
-                      }
-                    }}
-                  />
-                  Lokasi di luar data master (isi manual)
-                </label>
+              <label className="form-label" style={{ fontWeight: 700, marginBottom: '4px', display: 'block' }}>
+                1. Lokasi Kerusakan *
+              </label>
+              <div style={{ fontSize: '0.76rem', color: '#1d4ed8', background: 'rgba(37, 99, 235, 0.06)', border: '1px solid rgba(37, 99, 235, 0.2)', borderRadius: 'var(--radius-md)', padding: '6px 10px', marginBottom: '8px' }}>
+                Tips: Cek dan pilih sesuai <strong>kode ruangan</strong> (mis. <code>A.38</code>, <code>B.5</code>) agar lokasi cepat ditemukan &amp; segera ditangani. Jika lokasi tidak ada di daftar, cukup ketik langsung.
               </div>
-              {isManualLocation ? (
-                <input
-                  type="text"
-                  className="form-control"
-                  placeholder="Contoh: Area parkir timur dekat gerbang / Koridor Gudang 3..."
-                  value={manualLocation}
-                  onChange={(e) => setManualLocation(e.target.value)}
-                  style={{ height: '42px', fontSize: '0.9rem' }}
-                  required
-                />
-              ) : (
-              <>
               <div style={{ position: 'relative' }}>
                 <input 
                   type="text" 
                   className="form-control" 
-                  placeholder="Ketik nama atau kode unik ruangan (contoh: WDA1, Toilet, FA, Office)..." 
+                  placeholder="Ketik nama / kode ruangan (mis. Toilet, A.38) atau lokasi manual..." 
                   value={roomSearchQuery}
                   onChange={(e) => {
                     setRoomSearchQuery(e.target.value);
+                    setRoomId('');
                     setShowRoomDropdown(true);
-                    if (!e.target.value) setRoomId('');
                   }}
                   onFocus={() => setShowRoomDropdown(true)}
-                  style={{ paddingRight: roomId ? '36px' : '14px', height: '42px', fontSize: '0.9rem' }}
-                  required={!isManualLocation}
+                  style={{ paddingRight: roomSearchQuery ? '36px' : '14px', height: '42px', fontSize: '0.9rem' }}
+                  required
                 />
-                {roomId && (
+                {roomSearchQuery && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1058,7 +1084,7 @@ export default function Findings({ user, isOb = false }) {
                       cursor: 'pointer',
                       color: '#475569'
                     }}
-                    title="Hapus pilihan ruangan"
+                    title="Hapus lokasi"
                   >
                     <X size={13} />
                   </button>
@@ -1136,13 +1162,20 @@ export default function Findings({ user, isOb = false }) {
                       );
                     })
                   ) : (
-                    <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                      Tidak ada ruangan yang cocok dengan "{roomSearchQuery}"
+                    <div style={{ padding: '14px 16px', textAlign: 'center', color: 'var(--text-secondary)', fontSize: '0.84rem' }}>
+                      Tidak ada di daftar master — teks <strong>"{roomSearchQuery}"</strong> akan dikirim sebagai <strong>lokasi manual</strong>.
+                      <div style={{ marginTop: '8px' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setShowRoomDropdown(false)}
+                        >
+                          Gunakan "{roomSearchQuery}"
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
-              )}
-              </>
               )}
             </div>
 
@@ -1657,6 +1690,77 @@ export default function Findings({ user, isOb = false }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL KELOLA MASTER DEPARTEMEN (Admin & Supervisor) */}
+      {showDeptModal && (
+        <div className="modal-backdrop" onClick={() => setShowDeptModal(false)}>
+          <div
+            className="glass-panel"
+            style={{ maxWidth: '520px', width: '92vw', maxHeight: '85vh', overflowY: 'auto', padding: '24px', borderRadius: 'var(--radius-2xl)', background: '#ffffff' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="modal-header">
+              <h2 className="modal-title" style={{ margin: 0 }}>Kelola Master Departemen</h2>
+              <button type="button" className="modal-close-btn" onClick={() => setShowDeptModal(false)}>
+                <X size={20} />
+              </button>
+            </div>
+
+            {deptError && (
+              <div className="alert alert-danger" style={{ marginBottom: '12px' }}>
+                <ShieldAlert size={16} /> <span>{deptError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleAddDepartment} style={{ display: 'flex', gap: '8px', marginBottom: '14px' }}>
+              <input
+                type="text"
+                className="form-control"
+                value={newDeptName}
+                onChange={(e) => setNewDeptName(e.target.value)}
+                placeholder="Nama departemen baru..."
+                maxLength={100}
+                required
+                style={{ flex: 1, height: '38px' }}
+              />
+              <button type="submit" className="btn btn-primary btn-sm" disabled={deptSaving} style={{ height: '38px', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                <Plus size={14} /> {deptSaving ? '...' : 'Tambah'}
+              </button>
+            </form>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '300px', overflowY: 'auto' }}>
+              {departments.map(d => (
+                <div
+                  key={d.id}
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}
+                >
+                  <span style={{ fontWeight: 600, fontSize: '0.88rem' }}>{d.nama_departemen}</span>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => handleDeleteDepartment(d)}
+                    style={{ padding: '4px', color: 'var(--danger)' }}
+                    title={`Hapus ${d.nama_departemen}`}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+              {departments.length === 0 && (
+                <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '16px', fontSize: '0.85rem' }}>
+                  Belum ada departemen.
+                </div>
+              )}
+            </div>
+
+            <div className="modal-footer" style={{ marginTop: '14px' }}>
+              <button type="button" className="btn btn-secondary" onClick={() => setShowDeptModal(false)}>
+                Tutup
+              </button>
+            </div>
           </div>
         </div>
       )}
