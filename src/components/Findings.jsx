@@ -614,9 +614,6 @@ export default function Findings({ user, isOb = false }) {
       if (response.success) {
         const cats = response.data?.data || response.data || [];
         setCategories(cats);
-        if (cats.length > 0) {
-          setFindingCategoryId(prev => prev || cats[0].id);
-        }
       }
     } catch (err) {
       console.error(err);
@@ -1190,6 +1187,27 @@ export default function Findings({ user, isOb = false }) {
                 </div>
               )}
             </div>
+
+            {/* Kategori Kerusakan (Opsional) */}
+            {categories.length > 0 && (
+              <div className="form-group" style={{ marginBottom: '18px' }}>
+                <label className="form-label" style={{ fontWeight: 700 }}>
+                  Kategori Kerusakan <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(Opsional)</span>
+                </label>
+                <select
+                  className="form-control"
+                  value={findingCategoryId}
+                  onChange={(e) => setFindingCategoryId(e.target.value)}
+                >
+                  <option value="">-- Tanpa Kategori / Lainnya --</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.nama_kategori || cat.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* 2. Jelaskan Kerusakannya Secara Singkat */}
             <div className="form-group" style={{ marginBottom: '18px' }}>
