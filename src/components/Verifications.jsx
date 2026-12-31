@@ -562,13 +562,14 @@ export default function Verifications() {
 
   // --- APPROVE SUBMISSION ---
   const handleApprove = async () => {
-    const isFinalStage = selectedSubmission?.workflow?.action === 'final_approve';
+    const requiresOnsite = Boolean(selectedSubmission?.workflow?.requires_onsite);
 
-    if (isFinalStage) {
+    if (!requiresOnsite) {
+      const stageLabel = selectedSubmission?.workflow?.stage_label || 'Persetujuan';
       if (!(await confirm({
-        title: 'Approval Akhir Laporan Kebersihan',
-        message: `Setujui secara final laporan ruang ${selectedSubmission.task?.room?.name}? Laporan akan dinyatakan selesai.`,
-        confirmText: 'Ya, Approval Akhir',
+        title: `Setujui Laporan (${stageLabel})`,
+        message: `Setujui laporan ruang ${selectedSubmission.task?.room?.name} dari ruangan (tanpa wajib cek lokasi)?`,
+        confirmText: 'Ya, Setujui',
         cancelText: 'Batal',
         type: 'info'
       }))) {
@@ -578,19 +579,19 @@ export default function Verifications() {
       setProcessing(true);
       setError(null);
       setSuccessMsg(null);
-      const finalSubId = selectedSubmission.id;
+      const subId = selectedSubmission.id;
       try {
-        const response = await api.post(`/verifications/${finalSubId}/approve`, { notes: feedback || 'Laporan disetujui (approval akhir).' });
+        const response = await api.post(`/verifications/${subId}/approve`, { notes: feedback || `Disetujui (${stageLabel}) dari ruangan.` });
         if (response.success) {
-          setSubmissions(prev => prev.filter(s => s.id !== finalSubId));
-          setSuccessMsg(`Approval akhir ruang ${selectedSubmission.task?.room?.name} selesai. Laporan dinyatakan selesai.`);
+          setSubmissions(prev => prev.filter(s => s.id !== subId));
+          setSuccessMsg(response.message || `Laporan ruang ${selectedSubmission.task?.room?.name} berhasil disetujui.`);
           setSelectedSubmission(null);
           setFeedback('');
           fetchPendingSubmissions(false);
           fetchSummary();
         }
       } catch (err) {
-        setError(err.message || 'Gagal melakukan approval akhir.');
+        setError(err.message || 'Gagal menyetujui laporan.');
       } finally {
         setProcessing(false);
       }
@@ -780,10 +781,12 @@ export default function Verifications() {
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '14px' }}>
             {[
               { label: 'Antrean Saya', value: summary.counts?.my_queue },
-              { label: 'Menunggu Verifikasi', value: summary.counts?.pending_verification },
-              { label: 'Menunggu Approval Akhir', value: summary.counts?.pending_final_approval },
+              { label: 'Supervisi 1 (Cek Lokasi)', value: summary.counts?.pending_verification },
+              { label: 'Supervisi 2', value: summary.counts?.pending_supervisi_2 },
+              { label: 'Supervisi 3', value: summary.counts?.pending_supervisi_3 },
+              { label: 'Supervisi 4 (Akhir)', value: summary.counts?.pending_final_approval },
               { label: `Lewat SLA ${summary.sla_hours} Jam`, value: summary.counts?.overdue, danger: (summary.counts?.overdue || 0) > 0 },
-              { label: 'Dialihkan ke Supervisor Tertinggi', value: summary.counts?.redirected_to_head },
+              { label: 'Dialihkan ke S2', value: summary.counts?.redirected_to_head },
             ].map((c) => (
               <div key={c.label} style={{ padding: '8px 14px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-color)', background: c.danger ? 'rgba(225, 29, 72, 0.06)' : 'rgba(14, 49, 146, 0.03)', minWidth: '120px' }}>
                 <div style={{ fontSize: '1.2rem', fontWeight: 800, color: c.danger ? 'var(--danger)' : 'var(--text-primary)' }}>{c.value ?? 0}</div>
@@ -845,23 +848,23 @@ export default function Verifications() {
             </p>
           </div>
 
-          {selectedSubmission.workflow?.action === 'final_approve' && (
+          {selectedSubmission.workflow?.can_act && !selectedSubmission.workflow?.requires_onsite && (
             <div className="alert alert-info" style={{ marginBottom: '24px' }}>
               <ShieldCheck size={18} />
-              <span>Laporan ini telah diverifikasi {selectedSubmission.workflow.verified_by_name || 'Supervisor Verifikator'}. Tinjau hasilnya lalu lakukan approval akhir atau kembalikan ke CS.</span>
+              <span>Tahap ini tidak mewajibkan cek lokasi / GPS. Tinjau bukti laporan di bawah lalu setujui dari ruangan atau kembalikan ke CS.</span>
             </div>
           )}
           {!selectedSubmission.workflow?.can_act && (
             <div className="alert alert-info" style={{ marginBottom: '24px' }}>
               <Lock size={18} />
-              <span>Mode lihat saja. Hanya Supervisor Verifikator (atau Supervisor tertinggi pada laporan yang dialihkan / tahap approval akhir) yang dapat menindaklanjuti laporan ini.</span>
+              <span>Mode lihat saja. Hanya penangani tahap aktif saat ini (Supervisi 1–4 sesuai giliran) yang dapat menindaklanjuti laporan ini.</span>
             </div>
           )}
 
           {/* ========================================================================= */}
-          {/* BANNER 1: STATUS VERIFIKASI FISIK ON-SITE (SCAN-TO-VERIFY) */}
+          {/* BANNER 1: STATUS VERIFIKASI FISIK ON-SITE (HANYA SUPERVISI 1) */}
           {/* ========================================================================= */}
-          {selectedSubmission.workflow?.action === 'verify' && (
+          {selectedSubmission.workflow?.requires_onsite && (
           <div 
             style={{ 
               padding: '18px 20px', 
@@ -1082,14 +1085,19 @@ export default function Verifications() {
           {selectedSubmission.workflow?.can_act && (
           <div>
             <label style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-muted)', display: 'block', marginBottom: '8px' }}>
-              {selectedSubmission.workflow?.action === 'final_approve' ? 'KEPUTUSAN APPROVAL AKHIR:' : 'KEPUTUSAN VERIFIKASI SUPERVISOR:'}
+              {selectedSubmission.workflow?.action === 'final_approve'
+                ? 'KEPUTUSAN APPROVAL AKHIR (SUPERVISI 4):'
+                : selectedSubmission.workflow?.requires_onsite
+                  ? 'KEPUTUSAN VERIFIKASI SUPERVISOR 1 (WAJIB CEK LOKASI):'
+                  : `KEPUTUSAN ${selectedSubmission.workflow?.stage_label?.toUpperCase() || 'APPROVAL'}:`}
             </label>
             <div className="verification-decision-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
               
-              {/* TOMBOL APPROVE (TERKUNCI JIKA BELUM SCAN QR ATAU BELUM AMBIL FOTO) */}
+              {/* TOMBOL APPROVE (TERKUNCI HANYA UNTUK SUPERVISI 1 JIKA BELUM SCAN QR / BELUM AMBIL FOTO) */}
               {(() => {
+                const requiresOnsite = Boolean(selectedSubmission.workflow?.requires_onsite);
                 const isFinalStage = selectedSubmission.workflow?.action === 'final_approve';
-                const isReadyToApprove = isFinalStage || (isQrUnlocked && inspectionPhotoBlob !== null);
+                const isReadyToApprove = !requiresOnsite || (isQrUnlocked && inspectionPhotoBlob !== null);
                 return (
                   <button 
                     type="button" 
@@ -1107,13 +1115,15 @@ export default function Verifications() {
                       opacity: isReadyToApprove ? 1 : 0.6,
                       cursor: isReadyToApprove ? 'pointer' : 'not-allowed'
                     }}
-                    title={isFinalStage ? 'Approval akhir laporan kebersihan ini' : !isQrUnlocked ? 'Anda wajib scan QR ruangan di lokasi terlebih dahulu' : !inspectionPhotoBlob ? 'Anda wajib mengambil foto bukti inspeksi terlebih dahulu' : 'Setujui laporan kebersihan ini'}
+                    title={!requiresOnsite ? 'Setujui laporan kebersihan ini dari ruangan' : !isQrUnlocked ? 'Supervisi 1 wajib scan QR ruangan di lokasi terlebih dahulu' : !inspectionPhotoBlob ? 'Supervisi 1 wajib mengambil foto bukti inspeksi terlebih dahulu' : 'Setujui laporan kebersihan ini'}
                   >
                     {isReadyToApprove ? <Check size={18} /> : <Lock size={18} />}
                     {processing 
                       ? 'Memproses...' 
                       : isFinalStage
                         ? 'Approval Akhir (Selesai)'
+                        : !requiresOnsite
+                          ? 'Setujui & Teruskan'
                         : !isQrUnlocked 
                         ? 'Setujui (Terkunci - Wajib Scan QR)' 
                         : !inspectionPhotoBlob 
@@ -1216,7 +1226,7 @@ export default function Verifications() {
                               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: 700 }}
                             >
                               <Eye size={14} />
-                              {sub.workflow?.can_act ? (sub.workflow?.action === 'final_approve' ? 'Approval Akhir' : 'Tinjau & Cek Fisik') : 'Lihat Detail'}
+                              {sub.workflow?.can_act ? (sub.workflow?.requires_onsite ? 'Tinjau & Cek Fisik' : (sub.workflow?.action === 'final_approve' ? 'Approval Akhir' : 'Setujui Laporan')) : 'Lihat Detail'}
                             </button>
                           </td>
                         </tr>
@@ -1271,7 +1281,7 @@ export default function Verifications() {
                         onClick={() => handleSelectSubmission(sub)}
                         style={{ width: '100%', height: '44px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', fontWeight: 700 }}
                       >
-                        <Eye size={16} /> {sub.workflow?.can_act ? (sub.workflow?.action === 'final_approve' ? 'Approval Akhir' : 'Tinjau & Cek Fisik Ruangan') : 'Lihat Detail'}
+                        <Eye size={16} /> {sub.workflow?.can_act ? (sub.workflow?.requires_onsite ? 'Tinjau & Cek Fisik Ruangan' : (sub.workflow?.action === 'final_approve' ? 'Approval Akhir' : 'Setujui Laporan')) : 'Lihat Detail'}
                       </button>
                     </div>
                   ))}

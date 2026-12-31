@@ -8,17 +8,31 @@ export const ROLES = [
   { id: 5, name: 'guest', label: 'Guest' },
 ];
 
-// Hierarki Supervisor (tetap memakai role `supervisor`; level disimpan pada akun)
+// Hierarki Supervisor 4 jenjang (1 = terendah, 4 = tertinggi)
 export const SUPERVISOR_LEVELS = [
-  { value: 'head', label: 'Supervisor Tertinggi (Approval Akhir)' },
-  { value: 'verifier', label: 'Supervisor Verifikator (Verifikasi Checklist Harian)' },
-  { value: 'operational', label: 'Supervisor Operasional (tanpa hak approval)' },
+  { value: 'supervisi_1', label: 'Supervisi 1 — Verifikator Lapangan (Wajib Cek Lokasi)' },
+  { value: 'supervisi_2', label: 'Supervisi 2 — Approve dari Ruangan (+ Backup S1)' },
+  { value: 'supervisi_3', label: 'Supervisi 3 — Approve dari Ruangan' },
+  { value: 'supervisi_4', label: 'Supervisi 4 — Approver Akhir (dari Ruangan)' },
 ];
 
 export const SUPERVISOR_LEVEL_LABELS = {
-  head: 'Supervisor Tertinggi',
-  verifier: 'Supervisor Verifikator',
-  operational: 'Supervisor Operasional',
+  supervisi_1: 'Supervisi 1',
+  supervisi_2: 'Supervisi 2',
+  supervisi_3: 'Supervisi 3',
+  supervisi_4: 'Supervisi 4',
+};
+
+export const EMPLOYMENT_TYPES = [
+  { value: 'tetap', label: 'Tetap' },
+  { value: 'outsourcing', label: 'Outsourcing' },
+  { value: 'harian', label: 'Harian / Tidak Terikat' },
+];
+
+export const EMPLOYMENT_TYPE_LABELS = {
+  tetap: 'Tetap',
+  outsourcing: 'Outsourcing',
+  harian: 'Harian (Fleksibel)',
 };
 
 export const SHIFTS = [

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../utils/api';
-import { ROLES, SUPERVISOR_LEVELS, SUPERVISOR_LEVEL_LABELS } from '../utils/constants';
+import { ROLES, SUPERVISOR_LEVELS, SUPERVISOR_LEVEL_LABELS, EMPLOYMENT_TYPES, EMPLOYMENT_TYPE_LABELS } from '../utils/constants';
 import { Users, Plus, Edit2, Trash2, Check, X, ShieldAlert, Key } from 'lucide-react';
 import { useConfirm } from '../context/ConfirmContext.jsx';
 
@@ -18,12 +18,14 @@ export default function UsersList({ currentUser, isSupervisor, isAdmin }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [nip, setNip] = useState('');
+  const [employmentType, setEmploymentType] = useState('tetap');
   const [selectedRoles, setSelectedRoles] = useState([]); // Array of role names, e.g. ['pic']
   const [isActive, setIsActive] = useState(true);
-  const [supervisorLevel, setSupervisorLevel] = useState(''); // head | verifier | operational
+  const [supervisorLevel, setSupervisorLevel] = useState(''); // supervisi_1 | supervisi_2 | supervisi_3 | supervisi_4
 
-  // Level hierarki Supervisor hanya dapat diatur Admin atau Supervisor tertinggi (divalidasi juga di backend)
-  const canManageSupervisorLevel = Boolean(isAdmin || currentUser?.supervisor_level === 'head');
+  // Level hierarki Supervisor hanya dapat diatur Admin, Supervisi 4, atau Supervisi 2
+  const canManageSupervisorLevel = Boolean(isAdmin || ['supervisi_4', 'supervisi_2'].includes(currentUser?.supervisor_level));
 
   // Filter State
   const [searchQuery, setSearchQuery] = useState('');
@@ -35,6 +37,7 @@ export default function UsersList({ currentUser, isSupervisor, isAdmin }) {
     const matchesSearch = 
       (u.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       (u.email || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (u.nip || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       (u.username || '').toLowerCase().includes(searchQuery.toLowerCase());
       
     const matchesRole = roleFilter === '' || (u.roles && u.roles.includes(roleFilter));
@@ -85,6 +88,8 @@ export default function UsersList({ currentUser, isSupervisor, isAdmin }) {
     setName('');
     setEmail('');
     setPassword('');
+    setNip('');
+    setEmploymentType('tetap');
     setSelectedRoles(['cleaning_service']); // Default
     setIsActive(true);
     setSupervisorLevel('');
@@ -96,6 +101,8 @@ export default function UsersList({ currentUser, isSupervisor, isAdmin }) {
     setName(user.name);
     setEmail(user.email);
     setPassword(''); // Empty password, only filled if changing
+    setNip(user.nip || '');
+    setEmploymentType(user.employment_type || 'tetap');
     setSelectedRoles(user.roles || []);
     setIsActive(user.is_active);
     setSupervisorLevel(user.supervisor_level || '');
@@ -123,6 +130,8 @@ export default function UsersList({ currentUser, isSupervisor, isAdmin }) {
     const payload = {
       name,
       email,
+      nip: nip.trim() || null,
+      employment_type: employmentType || 'tetap',
       roles: selectedRoles,
       is_active: isActive
     };
@@ -370,6 +379,31 @@ export default function UsersList({ currentUser, isSupervisor, isAdmin }) {
 
                 <div className="grid-2-cols" style={{ gap: '12px' }}>
                   <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ fontWeight: 700 }}>NIP / ID Karyawan</label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      value={nip}
+                      onChange={(e) => setNip(e.target.value)}
+                      placeholder="Contoh: 192 atau F111"
+                    />
+                  </div>
+                  <div className="form-group" style={{ margin: 0 }}>
+                    <label className="form-label" style={{ fontWeight: 700 }}>Status Kepegawaian</label>
+                    <select
+                      className="form-control form-select"
+                      value={employmentType}
+                      onChange={(e) => setEmploymentType(e.target.value)}
+                    >
+                      {EMPLOYMENT_TYPES.map(t => (
+                        <option key={t.value} value={t.value}>{t.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid-2-cols" style={{ gap: '12px' }}>
+                  <div className="form-group" style={{ margin: 0 }}>
                     <label className="form-label" style={{ fontWeight: 700 }}>
                       Kata Sandi {editingUser && <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>(Kosongkan jika tetap)</span>}
                     </label>
@@ -439,7 +473,7 @@ export default function UsersList({ currentUser, isSupervisor, isAdmin }) {
                       ))}
                     </select>
                     <small style={{ color: 'var(--text-muted)', display: 'block', marginTop: '4px' }}>
-                      Hanya satu akun aktif untuk level Tertinggi dan satu untuk level Verifikator.
+                      Hanya satu akun aktif per level (Supervisi 1 s/d 4). Hanya Supervisi 1 yang wajib cek lokasi.
                     </small>
                   </div>
                 )}
@@ -469,6 +503,7 @@ export default function UsersList({ currentUser, isSupervisor, isAdmin }) {
             <thead>
               <tr>
                 <th>Nama Pengguna</th>
+                <th>NIP</th>
                 <th>Email</th>
                 <th>Hak Akses (Roles)</th>
                 <th>Status</th>
@@ -478,7 +513,23 @@ export default function UsersList({ currentUser, isSupervisor, isAdmin }) {
             <tbody>
               {filteredUsers.map(u => (
                 <tr key={u.id}>
-                  <td style={{ fontWeight: 600 }}>{u.name}</td>
+                  <td style={{ fontWeight: 600 }}>
+                    <div>{u.name}</div>
+                    {u.employment_type && u.employment_type !== 'tetap' && (
+                      <span
+                        className="role-badge"
+                        style={{
+                          marginTop: '4px',
+                          fontSize: '0.68rem',
+                          background: u.employment_type === 'harian' ? 'rgba(234, 179, 8, 0.14)' : 'rgba(59, 130, 246, 0.12)',
+                          color: u.employment_type === 'harian' ? '#a16207' : '#1d4ed8',
+                        }}
+                      >
+                        {EMPLOYMENT_TYPE_LABELS[u.employment_type] || u.employment_type}
+                      </span>
+                    )}
+                  </td>
+                  <td><code>{u.nip || '-'}</code></td>
                   <td><code>{u.email}</code></td>
                   <td>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
@@ -560,7 +611,7 @@ export default function UsersList({ currentUser, isSupervisor, isAdmin }) {
               ))}
               {filteredUsers.length === 0 && (
                 <tr>
-                  <td colSpan="5" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>Tidak ada data pengguna yang cocok dengan filter.</td>
+                  <td colSpan="6" style={{ textAlign: 'center', color: 'var(--text-muted)' }}>Tidak ada data pengguna yang cocok dengan filter.</td>
                 </tr>
               )}
             </tbody>
