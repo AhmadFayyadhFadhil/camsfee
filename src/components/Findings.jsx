@@ -594,7 +594,7 @@ export default function Findings({ user, isOb = false }) {
 
   const fetchRooms = async () => {
     try {
-      const response = await api.get('/rooms?is_active=true', { lookup: true });
+      const response = await api.get('/rooms?is_active=true&per_page=1000', { lookup: true });
       if (response.success) {
         setRooms(response.data.data || response.data || []);
       }
@@ -1096,7 +1096,7 @@ export default function Findings({ user, isOb = false }) {
                           key={r.id}
                           onClick={() => {
                             setRoomId(r.id);
-                            setRoomSearchQuery(`${rName} (${rCode}) - Gedung ${bName}`);
+                            setRoomSearchQuery(`${rName} (${rCode}) - ${bName}`);
                             setShowRoomDropdown(false);
                           }}
                           style={{
@@ -1127,7 +1127,7 @@ export default function Findings({ user, isOb = false }) {
                             </span>
                             {bName && (
                               <span style={{ color: 'var(--text-secondary)', fontSize: '0.8rem' }}>
-                                &bull; Gedung {bName}
+                                &bull; {bName}
                               </span>
                             )}
                           </div>
