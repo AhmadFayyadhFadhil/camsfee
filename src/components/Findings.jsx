@@ -214,6 +214,8 @@ export default function Findings({ user, isOb = false }) {
   const [priority, setPriority] = useState('medium');
   const [fotoTemuan, setFotoTemuan] = useState(null);
   const [fotoTemuanName, setFotoTemuanName] = useState('');
+  const [fotoTemuanPreview, setFotoTemuanPreview] = useState(null);
+  const [previewZoomUrl, setPreviewZoomUrl] = useState(null);
 
   // Resolve Form State
   const [resolvingFinding, setResolvingFinding] = useState(null);
@@ -662,6 +664,16 @@ export default function Findings({ user, isOb = false }) {
       setDeptError(err.message || 'Gagal menghapus departemen.');
     }
   };
+
+  useEffect(() => {
+    if (!fotoTemuan) {
+      setFotoTemuanPreview(null);
+      return;
+    }
+    const url = URL.createObjectURL(fotoTemuan);
+    setFotoTemuanPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [fotoTemuan]);
 
   useEffect(() => {
     fetchRooms();
@@ -1219,13 +1231,36 @@ export default function Findings({ user, isOb = false }) {
                   )}
                 </span>
               </div>
+
+              {fotoTemuanPreview && (
+                <div style={{ marginTop: '14px', display: 'flex', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' }}>
+                  <img
+                    src={fotoTemuanPreview}
+                    alt="Preview Foto Bukti Kerusakan"
+                    onClick={() => setPreviewZoomUrl(fotoTemuanPreview)}
+                    title="Klik untuk memperbesar foto"
+                    style={{
+                      width: '180px',
+                      height: '135px',
+                      objectFit: 'cover',
+                      borderRadius: 'var(--radius-lg)',
+                      border: '2px solid var(--border-color)',
+                      cursor: 'zoom-in',
+                      boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+                    }}
+                  />
+                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', paddingTop: '4px' }}>
+                    Klik foto untuk melihat ukuran penuh.
+                  </div>
+                </div>
+              )}
             </div>
 
             <div style={{ display: 'flex', gap: '12px', marginTop: '24px' }}>
               <button type="button" className="btn btn-secondary" onClick={() => setShowCreateForm(false)} style={{ flex: 1 }}>
                 Batal
               </button>
-              <button type="submit" className="btn btn-primary" disabled={submitting || !fotoTemuan || !roomId} style={{ flex: 2, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+              <button type="submit" className="btn btn-primary" disabled={submitting || !fotoTemuan || (!roomId && !roomSearchQuery.trim())} style={{ flex: 2, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
                 {submitting ? 'Mengirim Laporan...' : <><Send size={18} /><span>Kirim Laporan Kerusakan</span></>}
               </button>
             </div>
@@ -1763,6 +1798,39 @@ export default function Findings({ user, isOb = false }) {
             </div>
           </div>
         </div>
+      )}
+
+      {/* LIGHTBOX PREVIEW FOTO SEBELUM KIRIM */}
+      {previewZoomUrl && createPortal(
+        <div
+          onClick={() => setPreviewZoomUrl(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(10, 10, 15, 0.85)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'center',
+            zIndex: 10001,
+            cursor: 'zoom-out',
+            padding: '20px',
+          }}
+        >
+          <img
+            src={previewZoomUrl}
+            alt="Preview Ukuran Penuh"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              maxWidth: '92vw',
+              maxHeight: '88vh',
+              borderRadius: 'var(--radius-lg)',
+              boxShadow: '0 8px 32px rgba(0,0,0,0.6)',
+              border: '1px solid rgba(255,255,255,0.15)',
+            }}
+          />
+        </div>,
+        document.body
       )}
     </div>
   );
