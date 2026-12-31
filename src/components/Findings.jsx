@@ -1002,11 +1002,13 @@ export default function Findings({ user, isOb = false }) {
 
           <form onSubmit={handleSaveReport}>
             {/* Identitas Pelapor (wajib untuk akun pelapor/guest) */}
-            <div className="grid-2-cols" style={{ gap: '12px', marginBottom: '16px' }}>
+            <div className="grid-2-cols" style={{ gap: '12px', marginBottom: '16px', alignItems: 'end' }}>
               <div className="form-group" style={{ margin: 0 }}>
-                <label className="form-label" style={{ fontWeight: 700 }}>
-                  Nama Pelapor {isGuestReporter ? '*' : '(Opsional)'}
-                </label>
+                <div style={{ display: 'flex', alignItems: 'center', minHeight: '28px', marginBottom: '6px' }}>
+                  <label className="form-label" style={{ fontWeight: 700, margin: 0 }}>
+                    Nama Pelapor {isGuestReporter ? '*' : '(Opsional)'}
+                  </label>
+                </div>
                 <input
                   type="text"
                   className="form-control"
@@ -1017,7 +1019,7 @@ export default function Findings({ user, isOb = false }) {
                 />
               </div>
               <div className="form-group" style={{ margin: 0 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '8px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: '28px', marginBottom: '6px', gap: '8px' }}>
                   <label className="form-label" style={{ fontWeight: 700, margin: 0 }}>
                     Departemen {isGuestReporter ? '*' : '(Opsional)'}
                   </label>
@@ -1026,7 +1028,7 @@ export default function Findings({ user, isOb = false }) {
                       type="button"
                       className="btn btn-secondary btn-sm"
                       onClick={() => { setDeptError(null); setShowDeptModal(true); fetchDepartments(true); }}
-                      style={{ fontSize: '0.72rem', padding: '2px 8px' }}
+                      style={{ fontSize: '0.72rem', padding: '2px 8px', minHeight: '24px' }}
                     >
                       Kelola Departemen
                     </button>
@@ -1195,7 +1197,7 @@ export default function Findings({ user, isOb = false }) {
                   Kategori Kerusakan <span style={{ fontWeight: 400, color: 'var(--text-muted)' }}>(Opsional)</span>
                 </label>
                 <select
-                  className="form-control"
+                  className="form-control form-select"
                   value={findingCategoryId}
                   onChange={(e) => setFindingCategoryId(e.target.value)}
                 >
