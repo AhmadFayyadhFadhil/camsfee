@@ -340,11 +340,9 @@ export default function InspectionMapTrail({
             layerGroupRef.current.addLayer(userMarker);
           }
 
-          // Jika Supervisor/Admin/PIC: Tampilkan Pin Jejak Ruangan (Green Leaflet Pins)
+          // Jika Supervisor/Admin: Tampilkan Pin Jejak Ruangan (Green Leaflet Pins)
           if (!isCs) {
-            const displayTrail = currentBuildingInspections.length > 0 ? currentBuildingInspections : [
-              { id: 'pos-1', room_name: 'FA DEPT. HEAD', room_code: 'RKFA', cs_name: 'Budi CS', time: '09:49 WIB', status: 'Terverifikasi On-Site' }
-            ];
+            const displayTrail = currentBuildingInspections;
 
             const offsets = [
               [0.00015, 0.00020],
@@ -762,15 +760,25 @@ export default function InspectionMapTrail({
               <span style={{ fontSize: '0.88rem', fontWeight: 700, color: 'var(--text-primary)' }}>
                 Jejak Kunjungan Ruangan Hari Ini
               </span>
-              <span className="status-badge status-completed" style={{ fontSize: '0.7rem' }}>
-                {currentBuildingInspections.length > 0 ? `${currentBuildingInspections.length} Selesai` : '1 Selesai'}
+              <span className={`status-badge ${currentBuildingInspections.length > 0 ? 'status-completed' : ''}`} style={{ fontSize: '0.7rem' }}>
+                {`${currentBuildingInspections.length} Selesai`}
               </span>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', overflowY: 'auto', maxHeight: '240px' }}>
-              {(currentBuildingInspections.length > 0 ? currentBuildingInspections : [
-                { id: '1', room_name: 'FA DEPT. HEAD', room_code: 'RKFA', time: '09:49 WIB', cs_name: 'Budi CS', status: 'Terverifikasi On-Site' }
-              ]).map((item, idx) => (
+              {currentBuildingInspections.length === 0 ? (
+                <div style={{
+                  padding: '20px 12px',
+                  textAlign: 'center',
+                  fontSize: '0.82rem',
+                  color: 'var(--text-muted)',
+                  border: '1px dashed var(--border-color)',
+                  borderRadius: 'var(--radius-md)',
+                  background: 'rgba(0,0,0,0.01)'
+                }}>
+                  Belum ada kunjungan ruangan terverifikasi hari ini.
+                </div>
+              ) : currentBuildingInspections.map((item, idx) => (
                 <div 
                   key={item.id || idx}
                   style={{ 
