@@ -841,7 +841,7 @@ export default function App() {
             </div>
           )}
 
-          <ErrorBoundary>
+          <ErrorBoundary key={currentTab}>
             <Suspense fallback={<div className="spinner"></div>}>
               {currentTab === 'dashboard' && (
                 <Dashboard 
