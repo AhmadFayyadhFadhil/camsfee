@@ -8,7 +8,6 @@ export default function Rooms() {
   const confirm = useConfirm();
   const [rooms, setRooms] = useState([]);
   const [buildings, setBuildings] = useState([]);
-  const [users, setUsers] = useState([]); // Filtered for PICs
   const [templates, setTemplates] = useState([]); // Checklist Templates
   const [areas, setAreas] = useState([]); // Master Area Ruangan (dari API /room-areas)
   const [loading, setLoading] = useState(true);
@@ -26,7 +25,6 @@ export default function Rooms() {
   const [floor, setFloor] = useState(1);
   const [buildingId, setBuildingId] = useState('');
   const [areaId, setAreaId] = useState('');
-  const [picUserId, setPicUserId] = useState('');
   const [checklistTemplateId, setChecklistTemplateId] = useState('');
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
@@ -40,7 +38,6 @@ export default function Rooms() {
 
   // Filter State
   const [selectedBuildingFilter, setSelectedBuildingFilter] = useState('');
-  const [selectedPicFilter, setSelectedPicFilter] = useState('');
   const [selectedAreaFilter, setSelectedAreaFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -55,16 +52,11 @@ export default function Rooms() {
   const [areaError, setAreaError] = useState(null);
   const [areaSuccess, setAreaSuccess] = useState(null);
 
-  // Logika Filter Ruangan berdasarkan Gedung + PIC Aktif
+  // Logika Filter Ruangan berdasarkan Gedung + Area + Pencarian
   const filteredRooms = rooms.filter(r => {
     const matchBuilding = selectedBuildingFilter === '' ||
       r.building_id === selectedBuildingFilter ||
       (r.building && r.building.id === selectedBuildingFilter);
-
-    const activePicId = r.active_pic?.user_id || r.active_pic?.user?.id || r.pic_user_id || null;
-    const matchPic = selectedPicFilter === '' ||
-      (selectedPicFilter === '__no_pic__' && !activePicId) ||
-      activePicId === selectedPicFilter;
 
     const roomAreaId = r.room_area_id || r.area?.id || null;
     const matchArea = selectedAreaFilter === '' ||
@@ -77,15 +69,14 @@ export default function Rooms() {
       (r.code || r.kode_ruangan || '').toLowerCase().includes(keyword) ||
       (r.area?.nama_area || r.area_name || '').toLowerCase().includes(keyword);
 
-    return matchBuilding && matchPic && matchArea && matchSearch;
+    return matchBuilding && matchArea && matchSearch;
   });
 
-  const hasActiveFilter = selectedBuildingFilter !== '' || selectedPicFilter !== '' ||
+  const hasActiveFilter = selectedBuildingFilter !== '' ||
     selectedAreaFilter !== '' || searchTerm.trim() !== '';
 
   const handleResetFilters = () => {
     setSelectedBuildingFilter('');
-    setSelectedPicFilter('');
     setSelectedAreaFilter('');
     setSearchTerm('');
   };
@@ -125,10 +116,9 @@ export default function Rooms() {
     setLoading(true);
     setError(null);
     try {
-      const [roomsRes, buildingsRes, usersRes, templatesRes, areasRes] = await Promise.all([
+      const [roomsRes, buildingsRes, templatesRes, areasRes] = await Promise.all([
         api.get('/rooms?per_page=1000'),
         api.get('/buildings?is_active=true&per_page=1000', { lookup: true }),
-        api.get('/users?per_page=1000', { lookup: true }), // Admin only route
         api.get('/checklist-templates?per_page=100', { lookup: true }),
         api.get('/room-areas', { lookup: true }).catch(() => ({ success: false }))
       ]);
@@ -137,12 +127,6 @@ export default function Rooms() {
       if (buildingsRes.success) setBuildings(buildingsRes.data.data || buildingsRes.data || []);
       if (templatesRes.success) setTemplates(templatesRes.data.data || templatesRes.data || []);
       if (areasRes.success) setAreas(areasRes.data.data || areasRes.data || []);
-      
-      if (usersRes.success) {
-        const allUsers = usersRes.data.data || usersRes.data || [];
-        const pics = allUsers.filter(u => u.roles && u.roles.includes('pic'));
-        setUsers(pics);
-      }
     } catch (err) {
       setError(err.message || 'Gagal memuat data master.');
     } finally {
@@ -175,7 +159,6 @@ export default function Rooms() {
     setFloor(1);
     setBuildingId(buildings[0]?.id || '');
     setAreaId('');
-    setPicUserId(users[0]?.id || '');
     setChecklistTemplateId('');
     setLatitude('');
     setLongitude('');
@@ -191,7 +174,6 @@ export default function Rooms() {
     setFloor(room.floor ?? room.lantai ?? '');
     setBuildingId(room.building_id || room.building?.id || '');
     setAreaId(room.room_area_id || room.area?.id || '');
-    setPicUserId(room.active_pic?.user_id || room.active_pic?.user?.id || room.pic_user_id || '');
     setChecklistTemplateId(room.checklist_template_id || room.template?.id || '');
     setLatitude(room.latitude !== null && room.latitude !== undefined ? room.latitude : '');
     setLongitude(room.longitude !== null && room.longitude !== undefined ? room.longitude : '');
@@ -233,7 +215,6 @@ export default function Rooms() {
       name,
       code,
       floor: floor !== '' && floor !== null ? parseInt(floor, 10) : null,
-      pic_user_id: picUserId || null,
       checklist_template_id: checklistTemplateId || null,
       latitude: latitude !== '' ? parseFloat(latitude) : null,
       longitude: longitude !== '' ? parseFloat(longitude) : null,
@@ -457,7 +438,7 @@ export default function Rooms() {
       <div className="flex-header">
         <div>
           <h1 style={{ fontSize: '1.75rem', margin: 0, fontWeight: 700 }}>Kelola Ruangan</h1>
-          <p style={{ color: 'var(--text-secondary)' }}>Manajemen ruangan, alokasi PIC, template checklist, dan cetak massal QR Code</p>
+          <p style={{ color: 'var(--text-secondary)' }}>Manajemen ruangan, area, template checklist, dan cetak massal QR Code</p>
         </div>
         {!showForm && !previewingRoom && (
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
@@ -540,23 +521,6 @@ export default function Rooms() {
                   <option key={a.id} value={a.id}>
                     {a.nomor} {a.nama_area}{a.is_active === false ? ' (Non-aktif)' : ''}
                   </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Filter PIC Aktif */}
-            <div style={{ flex: '1', minWidth: '200px', maxWidth: '300px' }}>
-              <label className="form-label" style={{ fontSize: '0.78rem', marginBottom: '5px', display: 'block' }}>Filter PIC Aktif</label>
-              <select
-                className="form-control form-select"
-                value={selectedPicFilter}
-                onChange={(e) => setSelectedPicFilter(e.target.value)}
-                style={{ height: '36px', fontSize: '0.88rem' }}
-              >
-                <option value="">Semua PIC</option>
-                <option value="__no_pic__">— Belum ada PIC —</option>
-                {users.map(u => (
-                  <option key={u.id} value={u.id}>{u.name}</option>
                 ))}
               </select>
             </div>
@@ -680,7 +644,7 @@ export default function Rooms() {
                   </select>
                 </div>
 
-                <div className="grid-3-cols" style={{ gap: '12px' }}>
+                <div className="grid-2-cols" style={{ gap: '12px' }}>
                   <div className="form-group" style={{ margin: 0 }}>
                     <label className="form-label" style={{ fontWeight: 700 }}>Lantai</label>
                     <input 
@@ -703,19 +667,6 @@ export default function Rooms() {
                       <option value="" disabled>Pilih Gedung</option>
                       {buildings.map(b => (
                         <option key={b.id} value={b.id}>{b.name || b.nama_gedung} ({b.code || b.kode_gedung})</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontWeight: 700 }}>PIC Penanggung Jawab</label>
-                    <select 
-                      className="form-control form-select"
-                      value={picUserId}
-                      onChange={(e) => setPicUserId(e.target.value)}
-                    >
-                      <option value="">— Belum Ditentukan —</option>
-                      {users.map(u => (
-                        <option key={u.id} value={u.id}>{u.name || u.full_name}</option>
                       ))}
                     </select>
                   </div>
@@ -1094,7 +1045,6 @@ export default function Rooms() {
                 <th>Gedung</th>
                 <th>Geofence GPS</th>
                 <th>Template Checklist</th>
-                <th>PIC Aktif</th>
                 <th>Status</th>
                 <th>Aksi</th>
               </tr>
@@ -1109,7 +1059,7 @@ export default function Rooms() {
                 <React.Fragment key={r.id}>
                 {isNewGroup && (
                   <tr>
-                    <td colSpan="9" style={{ background: 'rgba(37, 99, 235, 0.06)', fontWeight: 700, fontSize: '0.82rem', letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--primary)', padding: '10px 16px' }}>
+                    <td colSpan="8" style={{ background: 'rgba(37, 99, 235, 0.06)', fontWeight: 700, fontSize: '0.82rem', letterSpacing: '0.04em', textTransform: 'uppercase', color: 'var(--primary)', padding: '10px 16px' }}>
                       {areaKey === '__none__'
                         ? 'Belum ada area'
                         : `${r.area?.nomor || ''} ${r.area?.nama_area || r.area_name || ''}`.trim()}
@@ -1143,11 +1093,6 @@ export default function Rooms() {
                     ) : (
                       <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>Kustom</span>
                     )}
-                  </td>
-                  <td>
-                    <span className="role-badge role-pic" style={{ textTransform: 'none' }}>
-                      {r.active_pic?.user?.name || r.pic?.full_name || 'Belum ada PIC'}
-                    </span>
                   </td>
                   <td>
                     <span className={`role-badge ${r.is_active ? 'role-cs' : 'role-admin'}`}>
@@ -1191,7 +1136,7 @@ export default function Rooms() {
               })}
               {filteredRooms.length === 0 && (
                 <tr>
-                  <td colSpan="9" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '32px 24px' }}>
+                  <td colSpan="8" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '32px 24px' }}>
                     {hasActiveFilter
                       ? 'Tidak ada ruangan yang cocok dengan filter yang dipilih.'
                       : 'Belum ada data ruangan.'}
