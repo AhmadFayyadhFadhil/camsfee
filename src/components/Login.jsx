@@ -13,8 +13,9 @@ export default function Login({ onLoginSuccess, appIdentity }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email || !password) {
-      setError('Email dan password wajib diisi.');
+    const identifier = email.trim();
+    if (!identifier || !password) {
+      setError('NIP / Email dan password wajib diisi.');
       return;
     }
 
@@ -22,7 +23,7 @@ export default function Login({ onLoginSuccess, appIdentity }) {
     setError(null);
 
     try {
-      const response = await api.post('/auth/login', { email, password });
+      const response = await api.post('/auth/login', { username: identifier, email: identifier, password });
       if (response.success && response.data) {
         const { access_token, user } = response.data;
         api.setToken(access_token, user);
@@ -71,12 +72,12 @@ export default function Login({ onLoginSuccess, appIdentity }) {
 
           <form onSubmit={handleSubmit} noValidate={false}>
             <div className="lg-field">
-              <label className="lg-label" htmlFor="email">Email</label>
+              <label className="lg-label" htmlFor="email">NIP / Email</label>
               <input
                 id="email"
-                type="email"
+                type="text"
                 className="lg-input"
-                placeholder="Masukkan email Anda"
+                placeholder="Masukkan NIP atau email Anda"
                 autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
