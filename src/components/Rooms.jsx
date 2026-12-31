@@ -52,6 +52,17 @@ export default function Rooms() {
   const [areaError, setAreaError] = useState(null);
   const [areaSuccess, setAreaSuccess] = useState(null);
 
+  // Checklist Tambahan Khusus Ruangan (inline di modal Edit Ruangan)
+  const [roomTemplateItems, setRoomTemplateItems] = useState([]);
+  const [roomCustomItems, setRoomCustomItems] = useState([]);
+  const [loadingRoomChecklists, setLoadingRoomChecklists] = useState(false);
+  const [customItemName, setCustomItemName] = useState('');
+  const [customItemFreq, setCustomItemFreq] = useState('harian');
+  const [customItemDayOfWeek, setCustomItemDayOfWeek] = useState(1);
+  const [customItemDayOfMonth, setCustomItemDayOfMonth] = useState(1);
+  const [savingCustomItem, setSavingCustomItem] = useState(false);
+  const [customChecklistError, setCustomChecklistError] = useState(null);
+
   // Logika Filter Ruangan berdasarkan Gedung + Area + Pencarian
   const filteredRooms = rooms.filter(r => {
     const matchBuilding = selectedBuildingFilter === '' ||
@@ -152,8 +163,76 @@ export default function Rooms() {
     }
   }, [error]);
 
+  const fetchRoomChecklists = async (targetRoomId) => {
+    if (!targetRoomId) {
+      setRoomTemplateItems([]);
+      setRoomCustomItems([]);
+      return;
+    }
+    setLoadingRoomChecklists(true);
+    setCustomChecklistError(null);
+    try {
+      const res = await api.get(`/rooms/${targetRoomId}/checklists`, { forceRefresh: true });
+      if (res.success && res.data) {
+        setRoomTemplateItems(res.data.template_items || []);
+        setRoomCustomItems(res.data.custom_items || []);
+      }
+    } catch (err) {
+      setCustomChecklistError(err.message || 'Gagal memuat checklist ruangan.');
+    } finally {
+      setLoadingRoomChecklists(false);
+    }
+  };
+
+  const handleAddCustomChecklist = async () => {
+    if (!editingRoom?.id) return;
+    if (!customItemName.trim()) {
+      setCustomChecklistError('Nama item checklist tambahan wajib diisi.');
+      return;
+    }
+    setSavingCustomItem(true);
+    setCustomChecklistError(null);
+    try {
+      const payload = {
+        nama_item: customItemName.trim(),
+        frekuensi: customItemFreq,
+      };
+      if (customItemFreq === 'mingguan') payload.hari_minggu = Number(customItemDayOfWeek);
+      if (customItemFreq === 'bulanan') payload.tanggal_bulan = Number(customItemDayOfMonth);
+
+      const res = await api.post(`/rooms/${editingRoom.id}/custom-checklists`, payload);
+      if (res.success) {
+        setCustomItemName('');
+        setCustomItemFreq('harian');
+        await fetchRoomChecklists(editingRoom.id);
+      }
+    } catch (err) {
+      setCustomChecklistError(err.message || 'Gagal menambah checklist tambahan.');
+    } finally {
+      setSavingCustomItem(false);
+    }
+  };
+
+  const handleDeleteCustomChecklist = async (item) => {
+    if (!editingRoom?.id) return;
+    setCustomChecklistError(null);
+    try {
+      const res = await api.delete(`/rooms/${editingRoom.id}/custom-checklists/${item.checklist_item_id}`);
+      if (res.success) {
+        await fetchRoomChecklists(editingRoom.id);
+      }
+    } catch (err) {
+      setCustomChecklistError(err.message || 'Gagal menghapus checklist tambahan.');
+    }
+  };
+
   const handleOpenNewForm = () => {
     setEditingRoom(null);
+    setRoomTemplateItems([]);
+    setRoomCustomItems([]);
+    setCustomItemName('');
+    setCustomItemFreq('harian');
+    setCustomChecklistError(null);
     setName('');
     setCode('');
     setFloor(1);
@@ -178,8 +257,12 @@ export default function Rooms() {
     setLatitude(room.latitude !== null && room.latitude !== undefined ? room.latitude : '');
     setLongitude(room.longitude !== null && room.longitude !== undefined ? room.longitude : '');
     setRadiusMeter(room.radius_meter !== null && room.radius_meter !== undefined ? room.radius_meter : '');
+    setCustomItemName('');
+    setCustomItemFreq('harian');
+    setCustomChecklistError(null);
     setShowForm(true);
     setPreviewingRoom(null);
+    fetchRoomChecklists(room.id);
   };
 
   const handleGetMyCurrentLocation = () => {
@@ -689,6 +772,152 @@ export default function Rooms() {
                   <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
                     Jika dipilih, ruangan ini akan otomatis mengadopsi seluruh item kebersihan dari template setiap hari.
                   </span>
+                </div>
+
+                {/* CHECKLIST TAMBAHAN KHUSUS RUANGAN */}
+                <div style={{ background: 'rgba(14, 49, 146, 0.03)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-lg)', padding: '14px' }}>
+                  <div style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--text-primary)', marginBottom: '4px' }}>
+                    Checklist Tambahan Khusus Ruangan
+                  </div>
+                  {!editingRoom ? (
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      Simpan ruangan terlebih dahulu untuk menambahkan item checklist tambahan khusus ruangan ini.
+                    </div>
+                  ) : (
+                    <>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '10px' }}>
+                        Otomatis masuk ke seluruh shift aktif gedung (Pagi & Siang, Weekday & Weekend) khusus ruangan ini.
+                      </div>
+
+                      {customChecklistError && (
+                        <div className="alert alert-danger" style={{ padding: '8px 12px', fontSize: '0.8rem', marginBottom: '10px' }}>
+                          <ShieldAlert size={14} /> <span>{customChecklistError}</span>
+                        </div>
+                      )}
+
+                      {loadingRoomChecklists ? (
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', padding: '6px 0' }}>Memuat checklist...</div>
+                      ) : (
+                        <>
+                          {roomTemplateItems.length > 0 && (
+                            <div style={{ marginBottom: '10px' }}>
+                              <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                                Dari Template ({roomTemplateItems.length})
+                              </div>
+                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                                {roomTemplateItems.map(it => (
+                                  <span
+                                    key={it.id}
+                                    style={{ fontSize: '0.74rem', padding: '3px 8px', borderRadius: '999px', background: '#e2e8f0', color: '#334155', fontWeight: 600 }}
+                                  >
+                                    {it.nama_item}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          <div style={{ marginBottom: '10px' }}>
+                            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--primary)', textTransform: 'uppercase', marginBottom: '4px' }}>
+                              Tambahan Khusus Ruangan ({roomCustomItems.length})
+                            </div>
+                            {roomCustomItems.length === 0 ? (
+                              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Belum ada checklist tambahan khusus ruangan ini.</div>
+                            ) : (
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                {roomCustomItems.map(it => (
+                                  <div
+                                    key={it.checklist_item_id}
+                                    style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', background: '#ffffff', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '6px 10px' }}
+                                  >
+                                    <div style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                                      {it.nama_item}
+                                      <span style={{ marginLeft: '8px', fontSize: '0.7rem', padding: '1px 7px', borderRadius: '999px', background: 'rgba(15, 118, 110, 0.12)', color: '#0f766e', fontWeight: 700, textTransform: 'capitalize' }}>
+                                        {it.frekuensi}
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      onClick={() => handleDeleteCustomChecklist(it)}
+                                      style={{ padding: '4px', color: 'var(--danger)' }}
+                                      title="Hapus checklist tambahan dari ruangan ini"
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      )}
+
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          className="form-control"
+                          value={customItemName}
+                          onChange={(e) => setCustomItemName(e.target.value)}
+                          placeholder="Contoh: Lap kaca pintu utama lobby"
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleAddCustomChecklist();
+                            }
+                          }}
+                          style={{ flex: '1', minWidth: '180px', height: '36px', fontSize: '0.85rem' }}
+                        />
+                        <select
+                          className="form-control form-select"
+                          value={customItemFreq}
+                          onChange={(e) => setCustomItemFreq(e.target.value)}
+                          style={{ width: '115px', height: '36px', fontSize: '0.82rem' }}
+                        >
+                          <option value="harian">Harian</option>
+                          <option value="mingguan">Mingguan</option>
+                          <option value="bulanan">Bulanan</option>
+                        </select>
+                        {customItemFreq === 'mingguan' && (
+                          <select
+                            className="form-control form-select"
+                            value={customItemDayOfWeek}
+                            onChange={(e) => setCustomItemDayOfWeek(e.target.value)}
+                            style={{ width: '100px', height: '36px', fontSize: '0.82rem' }}
+                          >
+                            <option value="1">Senin</option>
+                            <option value="2">Selasa</option>
+                            <option value="3">Rabu</option>
+                            <option value="4">Kamis</option>
+                            <option value="5">Jumat</option>
+                            <option value="6">Sabtu</option>
+                            <option value="0">Minggu</option>
+                          </select>
+                        )}
+                        {customItemFreq === 'bulanan' && (
+                          <input
+                            type="number"
+                            className="form-control"
+                            min="1"
+                            max="31"
+                            value={customItemDayOfMonth}
+                            onChange={(e) => setCustomItemDayOfMonth(e.target.value)}
+                            placeholder="Tgl"
+                            style={{ width: '70px', height: '36px', fontSize: '0.82rem' }}
+                          />
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={handleAddCustomChecklist}
+                          disabled={savingCustomItem}
+                          style={{ height: '36px', padding: '0 12px', fontWeight: 700, whiteSpace: 'nowrap' }}
+                        >
+                          <Plus size={14} /> {savingCustomItem ? 'Menyimpan...' : 'Tambah'}
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 {/* KOORDINAT & GEOFENCE RUANGAN (OPSIONAL) */}
